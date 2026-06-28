@@ -1,0 +1,153 @@
+"""Config + options flow for Lazarus (HomeKit-Bridge style: categories, then include/exclude)."""
+from __future__ import annotations
+
+import voluptuous as vol
+
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.util import slugify
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
+
+from .const import (
+    CONF_DOMAINS,
+    CONF_ENTITIES,
+    CONF_FAVORITES,
+    CONF_MODE,
+    DOMAIN,
+    SUPPORTED_DOMAINS,
+    is_renderable,
+)
+
+
+class LazarusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    """Single-instance config flow; all real configuration lives in the options flow."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input=None):
+        # Multiple panels allowed — one config entry per iPad, each with its own filter + favourites.
+        if user_input is not None:
+            name = user_input["name"].strip()
+            await self.async_set_unique_id(name.lower())
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=name, data={"name": name})
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema({vol.Required("name", default="Main"): str}),
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return LazarusOptionsFlow()
+
+
+class LazarusOptionsFlow(config_entries.OptionsFlow):
+    """Step 1: pick categories + mode. Step 2: include/exclude list + favourites."""
+
+    def __init__(self) -> None:
+        self._domains: list[str] = []
+        self._mode: str = "exclude"
+
+    def _panel_url(self) -> str:
+        """The URL to open this panel on its iPad (…/lazarus/panel.html?panel=<slug>)."""
+        name = (self.config_entry.data.get("name") or self.config_entry.title or "").strip()
+        slug = slugify(name) if name else ""
+        try:
+            base = get_url(self.hass, prefer_external=False, allow_internal=True)
+        except NoURLAvailableError:
+            base = ""
+        return base + "/lazarus/panel.html?panel=" + slug
+
+    async def async_step_init(self, user_input=None):
+        opts = self.config_entry.options
+        if user_input is not None:
+            self._domains = user_input[CONF_DOMAINS]
+            self._mode = user_input[CONF_MODE]
+            return await self.async_step_entities()
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_DOMAINS,
+                    default=opts.get(CONF_DOMAINS, ["light", "switch", "sensor"]),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=SUPPORTED_DOMAINS,
+                        multiple=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key="domains",
+                    )
+                ),
+                vol.Required(
+                    CONF_MODE, default=opts.get(CONF_MODE, "exclude")
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["exclude", "include"],
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="filter_mode",
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="init", data_schema=schema,
+            description_placeholders={"url": self._panel_url()},
+        )
+
+    async def async_step_entities(self, user_input=None):
+        opts = self.config_entry.options
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    CONF_DOMAINS: self._domains,
+                    CONF_MODE: self._mode,
+                    CONF_ENTITIES: user_input.get(CONF_ENTITIES, []),
+                    CONF_FAVORITES: user_input.get(CONF_FAVORITES, []),
+                },
+            )
+
+        # Limit the picker to the entities the panel would actually show: selected domains, minus
+        # diagnostic/config + hidden (batteries, versions, signal, …). No point excluding what's
+        # already auto-dropped, and it keeps the list short.
+        ents = er.async_get(self.hass)
+        candidates = []
+        for state in self.hass.states.async_all():
+            eid = state.entity_id
+            dom = eid.split(".")[0]
+            if dom not in self._domains:
+                continue
+            ent = ents.async_get(eid)
+            if not is_renderable(dom, ent, state):
+                continue
+            candidates.append(eid)
+        candidates.sort()
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_ENTITIES, default=opts.get(CONF_ENTITIES, [])
+                ): EntitySelector(
+                    EntitySelectorConfig(include_entities=candidates, multiple=True)
+                ),
+                vol.Optional(
+                    CONF_FAVORITES, default=opts.get(CONF_FAVORITES, [])
+                ): EntitySelector(
+                    EntitySelectorConfig(include_entities=candidates, multiple=True)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="entities",
+            data_schema=schema,
+            description_placeholders={"mode": self._mode, "url": self._panel_url()},
+        )

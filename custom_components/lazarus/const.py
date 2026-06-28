@@ -1,0 +1,34 @@
+"""Constants for the Lazarus integration."""
+
+DOMAIN = "lazarus"
+
+CONF_DOMAINS = "domains"
+CONF_MODE = "filter_mode"        # "exclude" (all renderable minus list) or "include" (only list)
+CONF_ENTITIES = "entities"       # the include/exclude list
+CONF_FAVORITES = "favorites"     # entities pinned to the panel's Favourites strip
+
+# Categories offered on the config page = ONLY what the panel actually renders today:
+#   - toggle domains it can control
+#   - the "sensor" category, which resolves to TEMPERATURE + HUMIDITY only (the panel's sensor bar
+#     supports nothing else yet). Everything else — binary_sensors, power/energy, motion, batteries,
+#     versions, … — is excluded by construction, so the picker stays short and usable.
+# Scenes are handled separately (matched to rooms by name).
+TOGGLE_DOMAINS = ("light", "switch", "fan", "input_boolean")
+SENSOR_DEVICE_CLASSES = ("temperature", "humidity")  # extend when the panel supports more
+
+SUPPORTED_DOMAINS = ["light", "switch", "fan", "input_boolean", "sensor"]
+
+
+def is_renderable(dom, ent, state):
+    """True only for entities the panel can actually render: controllable toggles + temp/humidity."""
+    if ent is not None and (ent.entity_category is not None or ent.hidden_by is not None):
+        return False  # diagnostic/config + hidden (device chip temp, batteries, ...)
+    if dom in TOGGLE_DOMAINS:
+        return True
+    if dom == "sensor" and state is not None:
+        attrs = state.attributes
+        if attrs.get("device_class") in SENSOR_DEVICE_CLASSES:
+            return True
+        if attrs.get("unit_of_measurement") in ("°C", "°F"):  # temp sensor lacking device_class
+            return True
+    return False

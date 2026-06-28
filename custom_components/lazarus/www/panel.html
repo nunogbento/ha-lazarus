@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Home">
+  <meta name="theme-color" content="#1c1c1e">
+  <link rel="apple-touch-icon" sizes="180x180" href="/lazarus/icon-180.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="/lazarus/icon-152.png">
+  <link rel="apple-touch-icon" sizes="120x120" href="/lazarus/icon-120.png">
+  <title>Home</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:            #1c1c1e;
+      --surface:       #2c2c2e;
+      --border:        rgba(255,255,255,0.08);
+      --text-1:        #ffffff;
+      --text-2:        rgba(255,255,255,0.55);
+      --on-light:      #ff9f0a;
+      --on-switch:     #30d158;
+      --blue:          #0a84ff;
+      --red:           #ff453a;
+      --radius-tile:   16px;
+      --radius-card:   20px;
+      --tile-size:     140px;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      color: var(--text-1);
+      font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    #app {
+      position: relative;
+      width: 100%; height: 100%;
+      overflow: hidden;
+    }
+
+    /* ── Screens ── */
+    .screen {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: var(--bg);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      -webkit-transition: -webkit-transform 0.35s cubic-bezier(0.4,0,0.2,1);
+              transition:         transform 0.35s cubic-bezier(0.4,0,0.2,1);
+      padding-bottom: 32px;
+    }
+
+    /* ── Header ── */
+    .header {
+      position: -webkit-sticky;
+      position: sticky;
+      top: 0; z-index: 10;
+      padding: 44px 20px 10px;
+      /* DO NOT add backdrop-filter/blur here: it is *supported* on iOS 10.3 (so lint won't flag it)
+         but a blurred sticky header over a tall scrolling room CRASHES the old iPad GPU. Use a
+         near-opaque solid background instead. (Removed 2026-06-26 — crashed Master/Living rooms.) */
+      background: rgba(28,28,30,0.97);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header__row {
+      display: -webkit-box; display: flex;
+      -webkit-box-align: center; align-items: center;
+      -webkit-box-pack: justify; justify-content: space-between;
+    }
+
+    .header__title {
+      font-size: 28px; font-weight: 700; letter-spacing: -0.5px;
+    }
+
+    .header__sub {
+      font-size: 13px; color: var(--text-2); margin-top: 4px;
+    }
+
+    /* ── Connection indicator ── */
+    .conn {
+      display: -webkit-box; display: flex;
+      -webkit-box-align: center; align-items: center;
+      font-size: 12px; color: var(--text-2);
+    }
+
+    .conn__dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--on-switch);
+      margin-right: 5px;
+      -webkit-transition: background 0.4s;
+              transition: background 0.4s;
+    }
+
+    .conn--stale .conn__dot  { background: var(--on-light); }
+    .conn--error .conn__dot  { background: var(--red); }
+
+    /* ── Back button ── */
+    .back-btn {
+      display: -webkit-box; display: flex;
+      -webkit-box-align: center; align-items: center;
+      background: none; border: none;
+      color: var(--blue); font-size: 16px;
+      cursor: pointer; padding: 4px 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .back-btn svg { margin-right: 4px; }
+
+    /* ── Error banner ── */
+    .err-banner {
+      display: none;
+      margin: 14px 20px 0;
+      padding: 14px 16px;
+      background: rgba(255,69,58,0.12);
+      border: 1px solid rgba(255,69,58,0.28);
+      border-radius: 12px;
+      font-size: 13px; color: #ff6b63;
+      line-height: 1.4;
+    }
+
+    .err-banner--show { display: block; }
+
+    /* ── Section heading ── */
+    .section-heading {
+      font-size: 20px; font-weight: 700;
+      padding: 20px 20px 12px;
+    }
+
+    /* ── Tile grid ── */
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--tile-size), 1fr));
+      grid-gap: 12px;
+      padding: 0 20px;
+    }
+
+    /* ── Accessory tile ── */
+    .tile {
+      background: var(--surface);
+      border-radius: var(--radius-tile);
+      padding: 16px;
+      min-height: var(--tile-size);
+      display: -webkit-box; display: flex;
+      -webkit-box-orient: vertical; -webkit-box-direction: normal;
+              flex-direction: column;
+      -webkit-box-pack: justify; justify-content: space-between;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none; user-select: none;
+      -webkit-transition: background 0.2s, -webkit-transform 0.1s;
+              transition: background 0.2s,         transform 0.1s;
+    }
+
+    .tile:active { -webkit-transform: scale(0.95); transform: scale(0.95); }
+
+    .tile--on-light  { background: rgba(255,159,10,0.18); }
+    .tile--on-switch { background: rgba(48,209,88,0.14);  }
+    .tile--sensor    { cursor: default; }
+    .tile--sensor:active { -webkit-transform: none; transform: none; }
+    .tile--unavail   { opacity: 0.4; cursor: default; }
+
+    .tile__icon { width: 34px; height: 34px; color: var(--text-2); }
+    .tile--on-light .tile__icon  { color: var(--on-light); }
+    .tile--on-switch .tile__icon { color: var(--on-switch); }
+
+    .tile__name   { font-size: 13px; font-weight: 600; margin-top: 10px; line-height: 1.3; }
+    .tile__status { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+
+    /* ── Room grid ── */
+    .room-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      grid-gap: 12px;
+      padding: 0 20px;
+    }
+
+    .room-card {
+      background: var(--surface);
+      border-radius: var(--radius-card);
+      padding: 20px 16px 16px;
+      min-height: 120px;
+      display: -webkit-box; display: flex;
+      -webkit-box-orient: vertical; -webkit-box-direction: normal;
+              flex-direction: column;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none; user-select: none;
+      -webkit-transition: -webkit-transform 0.1s;
+              transition:         transform 0.1s;
+    }
+
+    .room-card:active { -webkit-transform: scale(0.97); transform: scale(0.97); }
+
+    .room-card__icon { width: 30px; height: 30px; color: var(--text-2); margin-bottom: 12px; }
+    .room-card__name { font-size: 16px; font-weight: 600; }
+    .room-card__summary { font-size: 12px; color: var(--text-2); margin-top: auto; padding-top: 8px; }
+    .room-card__env    { font-size: 11px; color: var(--text-2); margin-top: 4px; display:-webkit-box; display:flex; gap:8px; }
+
+    /* ── Loading ── */
+    #loading {
+      position: absolute;
+      top: 50%; left: 50%;
+      -webkit-transform: translate(-50%,-50%);
+              transform: translate(-50%,-50%);
+      text-align: center; color: var(--text-2);
+    }
+
+    .spinner {
+      width: 28px; height: 28px;
+      border: 3px solid rgba(255,255,255,0.12);
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      -webkit-animation: spin 0.8s linear infinite;
+              animation: spin 0.8s linear infinite;
+    }
+
+    @-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
+    @keyframes spin          { to {         transform: rotate(360deg); } }
+
+    /* ── Scene tile ── */
+    .tile--scene { cursor: pointer; }
+    .tile--flash { background: rgba(10,132,255,0.22) !important; }
+
+    /* ── Bell + alerts badge ── */
+    #bell-btn {
+      position: relative;
+      background: none; border: none;
+      color: var(--text-2);
+      font-size: 22px; line-height: 1;
+      cursor: pointer; padding: 4px 8px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #bell-badge {
+      display: none;
+      position: absolute; top: 0; right: 2px;
+      min-width: 16px; height: 16px;
+      border-radius: 8px;
+      background: var(--red);
+      color: #fff; font-size: 10px; font-weight: 700;
+      -webkit-box-align: center; align-items: center;
+      -webkit-box-pack: center; justify-content: center;
+      padding: 0 3px;
+    }
+    #bell-badge.badge--show { display: -webkit-box; display: flex; }
+
+    /* ── Alerts overlay ── */
+    #alerts-overlay {
+      display: none;
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 50;
+    }
+    #alerts-overlay.overlay--show { display: block; }
+    #alerts-panel {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      max-height: 70vh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .alerts-header {
+      display: -webkit-box; display: flex;
+      -webkit-box-align: center; align-items: center;
+      -webkit-box-pack: justify; justify-content: space-between;
+      padding: 20px 20px 14px;
+      border-bottom: 1px solid var(--border);
+      position: -webkit-sticky; position: sticky; top: 0;
+      background: var(--surface); z-index: 1;
+    }
+    .alerts-heading  { font-size: 18px; font-weight: 700; }
+    .alerts-close    { background: none; border: none; color: var(--text-2); font-size: 22px; cursor: pointer; padding: 4px; -webkit-tap-highlight-color: transparent; line-height: 1; }
+    .alerts-empty    { padding: 40px 20px; text-align: center; color: var(--text-2); font-size: 14px; }
+    .alert-item      { display: -webkit-box; display: flex; -webkit-box-align: stretch; align-items: stretch; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+    .alert-sev       { width: 4px; border-radius: 2px; margin-right: 12px; -webkit-align-self: stretch; align-self: stretch; }
+    .alert-sev--critical { background: var(--red); }
+    .alert-sev--warning  { background: var(--on-light); }
+    .alert-sev--info     { background: var(--blue); }
+    .alert-body      { -webkit-box-flex: 1; flex: 1; }
+    .alert-title_    { font-size: 14px; font-weight: 600; }
+    .alert-msg       { font-size: 12px; color: var(--text-2); margin-top: 3px; line-height: 1.4; }
+    .alert-time      { font-size: 11px; color: var(--text-2); margin-top: 5px; }
+    .alert-dismiss   { background: none; border: none; color: var(--text-2); font-size: 18px; cursor: pointer; padding: 2px 0 2px 12px; -webkit-tap-highlight-color: transparent; line-height: 1; }
+
+    /* ── Glance strip (F5) ── */
+    .glance-strip {
+      display: -webkit-box; display: flex;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 20px 4px;
+    }
+    .glance-tile {
+      background: var(--surface);
+      border-radius: var(--radius-tile);
+      padding: 12px 14px;
+      -webkit-box-flex: 1; flex: 1;
+      min-width: 100px;
+      margin-right: 10px;
+      cursor: default;
+    }
+    .glance-tile:last-child { margin-right: 0; }
+    .glance-tile__label { font-size: 11px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .glance-tile__main  { font-size: 20px; font-weight: 700; margin-top: 6px; line-height: 1.1; }
+    .glance-tile__sub   { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+    /* -- Light detail sheet (F3) -- */
+    #light-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 60; }
+    #light-overlay.overlay--show { display: block; }
+    #light-panel { position: absolute; bottom: 0; left: 0; right: 0; background: var(--surface); border-radius: 16px 16px 0 0; padding: 20px 20px 32px; max-height: 82%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .lp-head { display: -webkit-box; display: flex; -webkit-box-pack: justify; justify-content: space-between; -webkit-box-align: center; align-items: center; margin-bottom: 4px; }
+    .lp-title { font-size: 18px; font-weight: 700; color: var(--text-1); }
+    .lp-close { background: none; border: none; color: var(--text-2); font-size: 20px; padding: 4px 4px 4px 16px; -webkit-tap-highlight-color: transparent; }
+    .lp-row { margin-top: 20px; }
+    .lp-label { font-size: 12px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+    .lp-range { width: 100%; height: 30px; -webkit-appearance: none; background: transparent; }
+    .lp-range::-webkit-slider-runnable-track { height: 30px; border-radius: 15px; background: var(--border); }
+    .lp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+    .lp-ct::-webkit-slider-runnable-track { background: -webkit-linear-gradient(left, #ffb46b, #fff4e8, #cfe3ff); }
+    .lp-onoff { display: -webkit-box; display: flex; }
+    .lp-onoff button { -webkit-box-flex: 1; flex: 1; padding: 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-1); font-size: 15px; font-weight: 600; -webkit-tap-highlight-color: transparent; }
+    .lp-onoff button:first-child { margin-right: 10px; }
+    .lp-onoff button.lp-active { background: var(--on-light); color: #1c1c1e; border-color: var(--on-light); }
+    .lp-swatch { display: inline-block; width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--border); margin: 0 10px 10px 0; vertical-align: middle; -webkit-tap-highlight-color: transparent; }
+    /* -- Room sensor header bar (non-actionable) -- */
+    .sensor-bar { display: -webkit-box; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 4px 20px 4px; }
+    .sensor-chip { display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center; background: var(--surface); border-radius: 12px; padding: 9px 13px; margin: 0 10px 10px 0; }
+    .sensor-chip .tile__icon { width: 20px; height: 20px; color: var(--text-2); margin-right: 9px; -webkit-box-flex: 0; flex: none; }
+    .sensor-chip__text { display: -webkit-box; display: flex; -webkit-box-orient: vertical; -webkit-box-direction: normal; flex-direction: column; }
+    .sensor-chip__val { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .sensor-chip__name { font-size: 11px; color: var(--text-2); }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="loading"><div class="spinner"></div><div>Loading…</div></div>
+
+  <!-- OVERVIEW -->
+  <div id="screen-ov" class="screen">
+    <div class="header">
+      <div class="header__row">
+        <div class="header__title">Home</div>
+        <div style="display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;gap:12px;">
+          <button id="bell-btn"><span>🔔</span><span id="bell-badge"></span></button>
+          <button id="refresh-btn" onclick="location.reload()" style="background:none;border:none;color:var(--text-sec);padding:4px 8px;font-size:22px;line-height:1;cursor:pointer;">↻</button>
+          <div id="conn-ov" class="conn"><div class="conn__dot"></div><span>Live</span></div>
+        </div>
+      </div>
+      <div id="clock" class="header__sub"></div>
+    </div>
+    <div id="ov-err" class="err-banner"></div>
+    <div id="glance-strip" class="glance-strip"></div>
+    <div id="fav-heading" class="section-heading">Favourites</div>
+    <div id="fav-grid"  class="tile-grid"></div>
+    <div id="rooms-heading" class="section-heading">Rooms</div>
+    <div id="room-grid" class="room-grid"></div>
+    <div id="single-room" style="display:none;"></div>
+  </div>
+
+  <!-- ROOM DETAIL -->
+  <div id="screen-rm" class="screen">
+    <div class="header">
+      <div class="header__row">
+        <button id="back-btn" class="back-btn">
+          <svg width="10" height="17" viewBox="0 0 10 17" fill="none">
+            <path d="M9 1L1 8.5L9 16" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Home
+        </button>
+        <div id="conn-rm" class="conn"><div class="conn__dot"></div><span>Live</span></div>
+      </div>
+      <div id="room-title" class="header__title" style="margin-top:4px;"></div>
+    </div>
+    <div id="rm-grid" style="margin-top:16px;"></div>
+  </div>
+
+  <!-- LIGHT DETAIL SHEET (F3) -->
+  <div id="light-overlay"><div id="light-panel"></div></div>
+  <!-- ALERTS OVERLAY (F4) -->
+  <div id="alerts-overlay">
+    <div id="alerts-panel">
+      <div class="alerts-header">
+        <div class="alerts-heading">Alerts</div>
+        <button class="alerts-close" onclick="closeAlerts()">✕</button>
+      </div>
+      <div id="alerts-list"></div>
+    </div>
+  </div>
+
+</div>
+<script>
+/* jshint esversion:6 */
+
+// ─── CONFIG ──────────────────────────────────────────────────────────────────
+// Set useMock:true to run from file:// with no HA; set haBase + token for real HA.
+var CFG = {
+  haBase:         '',
+  token:          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiOTc2MDUyOWEzZWI0MzRhODk0YTRjYzg2M2RiMzU2OSIsImlhdCI6MTc4MTg1OTY0MSwiZXhwIjoyMDk3MjE5NjQxfQ.IuRoSZztmkZbPG8sfW0zrcqdLCXTyW3M8HwWrwlhqtQ',
+  pollSeconds:    5,
+  idleReturnSec:  60,
+  useMock:        false,
+  panelSensor:    '',   // optional: force a specific Wall Panel config sensor (else ?panel= / auto-detect)
+
+  rooms: [
+    { id:'living',    name:'Living Room',      icon:'sofa',    entities:[
+        'light.living_room',
+        'light.lightbulb_169_2',
+        'light.lightbulb_171_2',
+        'light.reading_light',
+        'light.side_light_1',
+        'light.side_light_2',
+        'light.wall_1',
+        'light.wall_2',
+        'light.tv_strip',
+        'sensor.lg_ac_current_temperature'
+    ]},
+    { id:'dining',    name:'Dining Room',      icon:'kitchen', entities:[
+        'light.dining_room',
+        'light.shellydimmer2_e89f6d84b745',
+        'light.head_wall',
+        'light.side_lamp',
+        'light.side_wall_1',
+        'light.side_wall_2'
+    ]},
+    { id:'master',    name:'Master Bedroom',   icon:'bed',     entities:[
+        'light.master_bedroom',
+        'light.bedroom_left',
+        'light.hue_ambiance_lamp_1_2',
+        'light.hue_ambiance_lamp_1',
+        'light.hue_ambiance_candle_1',
+        'light.hue_ambiance_candle_1_2',
+        'light.hue_color_spot_1',
+        'light.hue_color_spot_1_2',
+        'light.hue_color_spot_2',
+        'light.master_bed_strip_lightbulb_a',
+        'light.0x4c5bb3fffe456a4f',
+        'sensor.master_temperature',
+        'sensor.master_humidity',
+        'sensor.master_wc_temperature',
+        'sensor.master_wc_humidity'
+    ]},
+    { id:'margarida', name:'Margarida',         icon:'bed',     entities:[
+        'light.lightbulb_173',
+        'light.0x000b57fffed94577',
+        'light.0x000b57fffee98a21',
+        'light.controller_rgb_ir_mini_9183c1'
+    ]},
+    { id:'vasco',     name:'Vasco',             icon:'bed',     entities:[
+        'light.0x000d6ffffefc2f34',
+        'light.controller_rgb_ir_mini_119afe'
+    ]},
+    { id:'guest',     name:'Guest Bedroom',     icon:'bed',     entities:[
+        'light.guest_room',
+        'light.guest_bedroom_lights',
+        'light.0x086bd7fffe088bb7',
+        'light.lightbulb_170_2',
+        'light.lightbulb_174_2'
+    ]},
+    { id:'studio',    name:'Studio',            icon:'bulb',    entities:[
+        'light.lightbulb_167',
+        'light.0x00158d00032ca58e',
+        'light.0x001788010120ed56',
+        'light.0x90fd9ffffe89892c'
+    ]},
+    { id:'other',     name:'Hallway & More',    icon:'door',    entities:[
+        'light.0x00158d00044bd42c_l1',
+        'light.hallway_stairs_1_2_switch',
+        'light.lightbulb_172_2',
+        'light.lightbulb_169',
+        'light.lightbulb_173_2',
+        'light.out_light',
+        'light.controller_rgb_w_ir_aa26a0',
+        'light.closet_light_lightbulb_b',
+        'sensor.attic_wc_temperature',
+        'sensor.attic_wc_humidity'
+    ]}
+  ],
+  // Favourites = individual devices only (NOT room light-groups — tapping a group toggles every
+  // light in the room, which reads as an accidental mis-tap). Rooms are reached via the Rooms section.
+  favorites: [
+    'light.out_light',
+    'sensor.master_temperature'
+  ]
+};
+
+// ─── MOCK DATA ────────────────────────────────────────────────────────────────
+var MOCK = [
+  { entity_id:'light.living_main',      state:'on',  attributes:{ friendly_name:'Main Light',    brightness:200 } },
+  { entity_id:'light.living_lamp',      state:'off', attributes:{ friendly_name:'Floor Lamp',    brightness:0   } },
+  { entity_id:'sensor.living_temp',     state:'21.5',attributes:{ friendly_name:'Temperature',   unit_of_measurement:'°C' } },
+  { entity_id:'sensor.living_humidity', state:'55',  attributes:{ friendly_name:'Humidity',       unit_of_measurement:'%'  } },
+  { entity_id:'light.bedroom_main',     state:'off', attributes:{ friendly_name:'Ceiling Light', brightness:0   } },
+  { entity_id:'light.bedroom_side',     state:'on',  attributes:{ friendly_name:'Bedside Lamp',  brightness:120 } },
+  { entity_id:'switch.bedroom_fan',     state:'on',  attributes:{ friendly_name:'Ceiling Fan'   } },
+  { entity_id:'light.kitchen',          state:'off', attributes:{ friendly_name:'Kitchen Light'  } },
+  { entity_id:'switch.kitchen_exhaust', state:'off', attributes:{ friendly_name:'Exhaust Fan'    } },
+  { entity_id:'sensor.kitchen_temp',    state:'23.1',attributes:{ friendly_name:'Temperature',   unit_of_measurement:'°C' } },
+  { entity_id:'light.entrance',         state:'off', attributes:{ friendly_name:'Entrance Light' } },
+  { entity_id:'switch.entrance_spots',  state:'off', attributes:{ friendly_name:'Spot Lights'    } },
+  { entity_id:'scene.living_room_starlight', state:'scening', attributes:{ friendly_name:'Living Room Starlight' } },
+  { entity_id:'scene.living_room_movie',     state:'scening', attributes:{ friendly_name:'Living Room Movie'     } },
+  { entity_id:'scene.dining_room_dinner',    state:'scening', attributes:{ friendly_name:'Dining Room Dinner'    } },
+  { entity_id:'scene.master_relax',          state:'scening', attributes:{ friendly_name:'Master Relax'         } },
+  { entity_id:'scene.master_sleep',          state:'scening', attributes:{ friendly_name:'Master Sleep'         } },
+  { entity_id:'sensor.ops_alerts', state:'2', attributes:{ friendly_name:'Ops Alerts', alerts:[
+      { id:'a1', severity:'warning', title:'Solar tank hot',   message:'Tank reached 72°C — check circulator', ts:'2026-06-25T06:00:00.000Z' },
+      { id:'a2', severity:'info',    title:'Backup completed', message:'Weekly HA backup ok (rc=0)',                      ts:'2026-06-25T03:05:00.000Z' }
+    ]}},
+  { entity_id:'sensor.pzem_power',                     state:'847',  attributes:{ friendly_name:'PZEM Power',                    unit_of_measurement:'W'   } },
+  { entity_id:'sensor.pzem_energy',                    state:'3.2',  attributes:{ friendly_name:'PZEM Energy',                   unit_of_measurement:'kWh' } },
+  { entity_id:'binary_sensor.solar_heating_effective', state:'on',   attributes:{ friendly_name:'Solar Heating Effective' } },
+  { entity_id:'sensor.solar_tank_temperature',         state:'48.2', attributes:{ friendly_name:'Solar Tank Temperature',         unit_of_measurement:'°C'  } },
+  { entity_id:'sensor.solar_circulator_energy_daily',  state:'0.12', attributes:{ friendly_name:'Solar Circulator Energy Daily',  unit_of_measurement:'kWh' } },
+  { entity_id:'sensor.irrigation_entry_daily',         state:'12.5', attributes:{ friendly_name:'Irrigation Entry Daily',         unit_of_measurement:'L'   } },
+  { entity_id:'sensor.irrigation_balcony_daily',       state:'8.3',  attributes:{ friendly_name:'Irrigation Balcony Daily',       unit_of_measurement:'L'   } },
+  { entity_id:'sensor.irrigation_patio_daily',         state:'6.1',  attributes:{ friendly_name:'Irrigation Patio Daily',         unit_of_measurement:'L'   } },
+  { entity_id:'input_select.irrigation_state',         state:'Idle', attributes:{ friendly_name:'Irrigation State' } }
+];
+
+// ─── ICONS (inline SVG paths — 24×24 viewBox) ────────────────────────────────
+var ICON_PATHS = {
+  'bulb':    '<path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><line x1="10" y1="21" x2="14" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  'power':   '<path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'thermo':  '<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  'droplet': '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  'wind':    '<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'sofa':    '<rect x="2" y="9" width="20" height="8" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M6 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M2 13h20M7 17v2M17 17v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'bed':     '<path d="M2 4v16M2 8h20v12M2 12h20M6 8v4M18 8v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'kitchen': '<path d="M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8zM6 1v3M10 1v3M14 1v3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  'door':    '<path d="M14 22V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v18h12z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M14 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="12" r="1" fill="currentColor"/>',
+  'sensor':  '<circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5.64 5.64a9 9 0 0 0 0 12.73M18.36 5.64a9 9 0 0 1 0 12.73" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'scene':   '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  'default': '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/>'
+};
+
+function svgTile(key) {
+  var p = ICON_PATHS[key] || ICON_PATHS['default'];
+  return '<svg class="tile__icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">' + p + '</svg>';
+}
+
+function svgRoom(key) {
+  var p = ICON_PATHS[key] || ICON_PATHS['default'];
+  return '<svg class="room-card__icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">' + p + '</svg>';
+}
+
+function iconForEntity(entityId, domain) {
+  if (domain === 'light')          return svgTile('bulb');
+  if (domain === 'fan')            return svgTile('wind');
+  if (domain === 'switch')         return svgTile('power');
+  if (entityId.indexOf('temp')   !== -1) return svgTile('thermo');
+  if (entityId.indexOf('humid')  !== -1) return svgTile('droplet');
+  return svgTile('sensor');
+}
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+var S = {
+  states:       {},   // entity_id -> state object
+  pending:      {},   // optimistic overrides
+  lastPoll:     0,
+  errorCount:   0,
+  currentRoom:  null,
+  pollTimer:    null,
+  idleTimer:    null
+};
+
+var EL = {
+  loading:  document.getElementById('loading'),
+  ov:       document.getElementById('screen-ov'),
+  rm:       document.getElementById('screen-rm'),
+  connOv:   document.getElementById('conn-ov'),
+  connRm:   document.getElementById('conn-rm'),
+  clock:    document.getElementById('clock'),
+  err:      document.getElementById('ov-err'),
+  favGrid:  document.getElementById('fav-grid'),
+  roomGrid: document.getElementById('room-grid'),
+  singleRoom: document.getElementById('single-room'),
+  rmGrid:   document.getElementById('rm-grid'),
+  rmTitle:  document.getElementById('room-title'),
+  backBtn:  document.getElementById('back-btn')
+};
+
+// ─── NETWORK ─────────────────────────────────────────────────────────────────
+function haUrl(path) {
+  return (CFG.haBase || '') + path;
+}
+
+function haHeaders() {
+  return { 'Authorization': 'Bearer ' + CFG.token, 'Content-Type': 'application/json' };
+}
+
+function fetchStates() {
+  if (CFG.useMock) return Promise.resolve(MOCK.slice());
+  return fetch(haUrl('/api/states'), { headers: haHeaders() }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+function callService(domain, svc, entityId) {
+  if (CFG.useMock) return Promise.resolve([]);
+  return fetch(haUrl('/api/services/' + domain + '/' + svc), {
+    method: 'POST',
+    headers: haHeaders(),
+    body: JSON.stringify({ entity_id: entityId })
+  }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+function callServiceData(domain, svc, data) {
+  if (CFG.useMock) return Promise.resolve([]);
+  return fetch(haUrl('/api/services/' + domain + '/' + svc), {
+    method: 'POST',
+    headers: haHeaders(),
+    body: JSON.stringify(data || {})
+  }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+// ─── POLL LOOP ────────────────────────────────────────────────────────────────
+function poll() {
+  fetchStates().then(function(list) {
+    var map = {};
+    for (var i = 0; i < list.length; i++) map[list[i].entity_id] = list[i];
+    // Apply optimistic overrides
+    for (var id in S.pending) {
+      if (Object.prototype.hasOwnProperty.call(S.pending, id) && map[id]) {
+        map[id] = Object.assign({}, map[id], { state: S.pending[id] });
+      }
+    }
+    S.states = map;
+    applyDynamicConfig();
+    S.lastPoll = Date.now();
+    S.errorCount = 0;
+    setConn('ok');
+    setErr('');
+    render();
+    schedulePoll();
+  }).catch(function(err) {
+    S.errorCount++;
+    if (S.errorCount >= 2) {
+      setConn('error');
+      setErr('Cannot reach Home Assistant (' + (CFG.haBase || 'same origin') + '). ' + (err && err.message ? err.message : ''));
+    }
+    schedulePoll();
+  });
+}
+
+function schedulePoll() {
+  if (S.pollTimer) clearTimeout(S.pollTimer);
+  S.pollTimer = setTimeout(poll, CFG.pollSeconds * 1000);
+}
+
+// ─── STATUS ──────────────────────────────────────────────────────────────────
+function setConn(level) {
+  var nodes = [EL.connOv, EL.connRm];
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    el.className = 'conn' + (level === 'stale' ? ' conn--stale' : level === 'error' ? ' conn--error' : '');
+    el.querySelector('span').textContent = level === 'ok' ? 'Live' : level === 'stale' ? 'Stale' : 'Offline';
+  }
+}
+
+function setErr(msg) {
+  EL.err.textContent = msg;
+  EL.err.className = 'err-banner' + (msg ? ' err-banner--show' : '');
+}
+
+// Stale check on clock tick
+function checkStale() {
+  if (S.lastPoll && Date.now() - S.lastPoll > 15000 && S.errorCount === 0) setConn('stale');
+}
+
+// ─── CLOCK ───────────────────────────────────────────────────────────────────
+function tickClock() {
+  var now = new Date();
+  var h = now.getHours(), m = now.getMinutes();
+  var ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  var days   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  EL.clock.textContent = h + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm +
+    '  ·  ' + days[now.getDay()] + ', ' + months[now.getMonth()] + ' ' + now.getDate();
+  checkStale();
+  var secs = now.getSeconds();
+  setTimeout(tickClock, (60 - secs) * 1000);
+}
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function domain(entityId) { return entityId.split('.')[0]; }
+
+function isToggleable(dom) {
+  return dom === 'light' || dom === 'switch' || dom === 'fan' || dom === 'input_boolean';
+}
+
+var ROOM_TYPE_WORDS = ['bedroom','room','wc','bathroom','kitchen','living','dining','hallway','hall','entry','entrance','studio','gym','closet','dressing'];
+
+function friendlyName(stateObj, stripPrefix) {
+  var a = stateObj.attributes;
+  var name = (a && a.friendly_name) || stateObj.entity_id;
+  if (!stripPrefix) return name;
+
+  // Try progressively shorter word-prefixes of the room name (longest first)
+  var words = stripPrefix.split(/\s+/);
+  for (var len = words.length; len >= 1; len--) {
+    var prefix = words.slice(0, len).join(' ');
+    if (name.toLowerCase().indexOf(prefix.toLowerCase()) === 0) {
+      name = name.slice(prefix.length).replace(/^[\s\-_]+/, '');
+      break;
+    }
+  }
+
+  // Strip any leading room-type word that survived (e.g. "Bedroom Desk Light" → "Desk Light")
+  var first = name.split(/\s+/)[0].toLowerCase();
+  if (ROOM_TYPE_WORDS.indexOf(first) !== -1) {
+    name = name.slice(first.length).replace(/^[\s\-_]+/, '');
+  }
+
+  return name || (stripPrefix ? 'All Lights' : ((a && a.friendly_name) || stateObj.entity_id));
+}
+
+function displayState(stateObj) {
+  var a = stateObj.attributes || {};
+  var unit = a.unit_of_measurement || '';
+  if (unit)             return stateObj.state + ' ' + unit;
+  if (stateObj.state === 'on')  return 'On';
+  if (stateObj.state === 'off') return 'Off';
+  return stateObj.state;
+}
+
+function relTime(ts) {
+  var diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000);
+  if (diff < 60)    return 'just now';
+  if (diff < 3600)  return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  return Math.floor(diff / 86400) + 'd ago';
+}
+
+function sceneMatchesRoom(sceneObj, room) {
+  if (room.scenes) {
+    for (var i = 0; i < room.scenes.length; i++) {
+      if (room.scenes[i] === sceneObj.entity_id) return true;
+    }
+    return false;
+  }
+  var prefix = room.scenePrefix || room.name;
+  var name   = (sceneObj.attributes && sceneObj.attributes.friendly_name) || sceneObj.entity_id;
+  var words  = prefix.split(/\s+/);
+  for (var len = words.length; len >= 1; len--) {
+    var p = words.slice(0, len).join(' ');
+    if (name.toLowerCase().indexOf(p.toLowerCase()) === 0) return true;
+  }
+  return false;
+}
+
+function buildSceneTileHTML(sceneObj, room) {
+  var label = friendlyName(sceneObj, room.scenePrefix || room.name);
+  return '<div class="tile tile--scene" data-scene="' + sceneObj.entity_id + '">' +
+    svgTile('scene') +
+    '<div><div class="tile__name">' + label + '</div>' +
+    '<div class="tile__status">Activate</div></div></div>';
+}
+
+// ─── GLANCE STRIP (F5) ────────────────────────────────────────────────────────
+function buildGlanceTileHTML(icon, label, main, sub) {
+  return '<div class="glance-tile">' +
+    '<div class="glance-tile__label">' + icon + ' ' + label + '</div>' +
+    '<div class="glance-tile__main">'  + main  + '</div>' +
+    (sub ? '<div class="glance-tile__sub">' + sub + '</div>' : '') +
+    '</div>';
+}
+
+function renderGlance() {
+  var el = document.getElementById('glance-strip');
+  if (!el) return;
+
+  // Energy tile — sensor.pzem_power (W) + sensor.pzem_energy_daily (real "kWh today" via utility_meter)
+  var powerObj   = S.states['sensor.pzem_power'];
+  var energyObj  = S.states['sensor.pzem_energy_daily'];
+  var powerVal   = (powerObj  && powerObj.state  !== 'unavailable') ? parseFloat(powerObj.state)  : null;
+  var energyVal  = (energyObj && energyObj.state !== 'unavailable') ? parseFloat(energyObj.state) : null;
+  var energyMain = (powerVal  !== null && !isNaN(powerVal))  ? Math.round(powerVal)  + ' W'   : 'n/a';
+  var energySub  = (energyVal !== null && !isNaN(energyVal)) ? energyVal.toFixed(1)  + ' kWh today' : '';
+
+  // Solar tile — tank temperature (main) + circulator/heater status (sub)
+  var tankObj  = S.states['sensor.solar_tank_temperature'];
+  var circObj  = S.states['binary_sensor.solar_circulator_running'];
+  var heatObj  = S.states['binary_sensor.solar_heater_running'];
+  var tankTemp = (tankObj && tankObj.state !== 'unavailable') ? parseFloat(tankObj.state) : null;
+  var solarMain = (tankTemp !== null && !isNaN(tankTemp)) ? tankTemp.toFixed(1) + '°C' : 'n/a';
+  var solarSub  = 'Circulator ' + (circObj ? (circObj.state === 'on' ? 'on' : 'off') : '–') +
+                  ' · Heater ' + (heatObj ? (heatObj.state === 'on' ? 'on' : 'off') : '–');
+
+  // Irrigation tile — state/zone (main) + today's water (sub)
+  var irrIds = ['sensor.irrigation_entry_daily', 'sensor.irrigation_balcony_daily', 'sensor.irrigation_patio_daily'];
+  var totalL = 0, hasIrr = false;
+  for (var i = 0; i < irrIds.length; i++) {
+    var irrObj = S.states[irrIds[i]];
+    if (irrObj && irrObj.state !== 'unavailable') {
+      var lv = parseFloat(irrObj.state);
+      if (!isNaN(lv)) { totalL += lv; hasIrr = true; }
+    }
+  }
+  var irrSelObj = S.states['input_select.irrigation_state'];
+  var irrZoneObj = S.states['input_select.irrigation_current_zone'];
+  var irrState  = (irrSelObj && irrSelObj.state) ? irrSelObj.state : '';
+  var irrMain;
+  if (irrState && irrState.toUpperCase() !== 'IDLE') {
+    var z = (irrZoneObj && irrZoneObj.state && irrZoneObj.state.toUpperCase() !== 'IDLE') ? irrZoneObj.state : 'Watering';
+    irrMain = z.charAt(0).toUpperCase() + z.slice(1).toLowerCase();
+  } else {
+    irrMain = 'Idle';
+  }
+  var irrSub = hasIrr ? (totalL.toFixed(1) + ' L today') : '';
+
+  el.innerHTML =
+    buildGlanceTileHTML('⚡', 'Energy',     energyMain, energySub) +
+    buildGlanceTileHTML('☀️', 'Solar', solarMain,  solarSub)  +
+    buildGlanceTileHTML('💧', 'Irrigation', irrMain, irrSub);
+}
+
+// ─── RENDERING ───────────────────────────────────────────────────────────────
+function buildTileHTML(entityId, stripPrefix) {
+  var obj = S.states[entityId];
+  if (!obj) {
+    return '<div class="tile tile--unavail tile--sensor">' +
+      svgTile('default') +
+      '<div><div class="tile__name">' + entityId.split('.')[1].replace(/_/g,' ') + '</div>' +
+      '<div class="tile__status">Unavailable</div></div></div>';
+  }
+  var dom_ = domain(entityId);
+  var on   = obj.state === 'on';
+  var tog  = isToggleable(dom_);
+  var cls  = 'tile';
+  if (on && dom_ === 'light')  cls += ' tile--on-light';
+  if (on && dom_ !== 'light')  cls += ' tile--on-switch';
+  if (!tog)                    cls += ' tile--sensor';
+  // When a light is on, tint its icon with the colour it's actually emitting (rgb_color is also
+  // provided for color_temp whites). Falls back to the default amber if no colour is reported.
+  var iconHtml = iconForEntity(entityId, dom_);
+  if (on && dom_ === 'light') {
+    var rgb = (obj.attributes || {}).rgb_color;
+    if (rgb && rgb.length === 3) {
+      iconHtml = iconHtml.replace('class="tile__icon"',
+        'class="tile__icon" style="color:rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')"');
+    }
+  }
+  return '<div class="' + cls + '" data-id="' + entityId + '" data-tog="' + (tog ? '1' : '') + '">' +
+    iconHtml +
+    '<div><div class="tile__name">' + friendlyName(obj, stripPrefix) + '</div>' +
+    '<div class="tile__status">' + displayState(obj) + '</div></div></div>';
+}
+
+function renderFavorites() {
+  var h = '';
+  for (var i = 0; i < CFG.favorites.length; i++) h += buildTileHTML(CFG.favorites[i]);
+  EL.favGrid.innerHTML = h;
+}
+
+function iconForRoomName(name) {
+  var n = (name || '').toLowerCase();
+  if (n.indexOf('living') !== -1) return 'sofa';
+  if (n.indexOf('kitchen') !== -1) return 'kitchen';
+  if (n.indexOf('bed') !== -1 || n.indexOf('master') !== -1) return 'bed';
+  if (n.indexOf('hall') !== -1 || n.indexOf('exterior') !== -1 || n.indexOf('entr') !== -1) return 'door';
+  if (n.indexOf('studio') !== -1 || n.indexOf('office') !== -1) return 'bulb';
+  return 'default';
+}
+
+// Pick this panel's config sensor: ?panel=<name> in the URL (multi-iPad), else CFG.panelSensor,
+// else auto-detect the first sensor.lazarus_* that has rooms, else the legacy default.
+function panelSensorObj() {
+  var m = window.location.search.match(/[?&]panel=([a-z0-9_]+)/i);
+  if (m) {
+    var byUrl = S.states['sensor.lazarus_' + m[1].toLowerCase()];
+    if (byUrl) return byUrl;
+  }
+  if (CFG.panelSensor && S.states[CFG.panelSensor]) return S.states[CFG.panelSensor];
+  for (var k in S.states) {
+    if (Object.prototype.hasOwnProperty.call(S.states, k) && k.indexOf('sensor.lazarus') === 0) {
+      var s = S.states[k];
+      if (s && s.attributes && s.attributes.rooms && s.attributes.rooms.length > 0) return s;
+    }
+  }
+  return S.states['sensor.lazarus_entities'] || null;
+}
+
+// If the Lazarus integration is installed, build rooms + favourites from this panel's config
+// sensor; otherwise keep the hardcoded CFG (fallback so the panel always works).
+function applyDynamicConfig() {
+  var wp = panelSensorObj();
+  if (!wp || !wp.attributes || !wp.attributes.rooms || wp.attributes.rooms.length === 0) return;
+  var rooms = [];
+  for (var i = 0; i < wp.attributes.rooms.length; i++) {
+    var r = wp.attributes.rooms[i];
+    var eids = [];
+    for (var j = 0; j < r.entities.length; j++) {
+      if (r.entities[j].domain !== 'scene') eids.push(r.entities[j].entity_id);
+    }
+    if (eids.length > 0) rooms.push({ id: r.id, name: r.name, icon: iconForRoomName(r.name), entities: eids });
+  }
+  if (rooms.length > 0) CFG.rooms = rooms;
+  if (wp.attributes.favorites) CFG.favorites = wp.attributes.favorites.slice();
+}
+function renderRooms() {
+  var h = '';
+  for (var i = 0; i < CFG.rooms.length; i++) {
+    var r = CFG.rooms[i];
+    var activeCount = 0;
+    var tempStr = '', humStr = '';
+    for (var j = 0; j < r.entities.length; j++) {
+      var eid = r.entities[j];
+      var obj = S.states[eid];
+      if (!obj) continue;
+      if (obj.state === 'on') activeCount++;
+      var unit = (obj.attributes && obj.attributes.unit_of_measurement) || '';
+      if (!tempStr && (unit === '°C' || unit === '°F') && eid.indexOf('humid') === -1) {
+        var tv = parseFloat(obj.state);
+        if (!isNaN(tv)) tempStr = tv.toFixed(1) + unit;
+      }
+      if (!humStr && unit === '%' && eid.indexOf('humid') !== -1) {
+        var hv = parseFloat(obj.state);
+        if (!isNaN(hv)) humStr = Math.round(hv) + '%';
+      }
+    }
+    var summary = activeCount > 0 ? activeCount + ' on' : 'All off';
+    var envLine = '';
+    if (tempStr || humStr) {
+      envLine = '<div class="room-card__env">' +
+        (tempStr ? '<span>🌡 ' + tempStr + '</span>' : '') +
+        (humStr  ? '<span>💧 ' + humStr  + '</span>' : '') +
+        '</div>';
+    }
+    h += '<div class="room-card" onclick="openRoom(\'' + r.id + '\')">' +
+      svgRoom(r.icon) +
+      '<div class="room-card__name">' + r.name + '</div>' +
+      '<div class="room-card__summary">' + summary + '</div>' +
+      envLine + '</div>';
+  }
+  EL.roomGrid.innerHTML = h;
+}
+
+function buildSensorChipHTML(entityId, stripPrefix) {
+  var obj = S.states[entityId];
+  var name, val;
+  if (!obj) {
+    name = entityId.split('.')[1].replace(/_/g, ' ');
+    val = 'n/a';
+  } else {
+    name = friendlyName(obj, stripPrefix);
+    val = displayState(obj);
+  }
+  return '<div class="sensor-chip">' + iconForEntity(entityId, domain(entityId)) +
+    '<div class="sensor-chip__text"><span class="sensor-chip__val">' + val + '</span>' +
+    '<span class="sensor-chip__name">' + name + '</span></div></div>';
+}
+function buildRoomContentHTML(room) {
+  // Non-actionable sensors -> header bar; controllable devices -> tiles (Apple-Home style)
+  var sensors = [], devices = [];
+  for (var j = 0; j < room.entities.length; j++) {
+    var d = domain(room.entities[j]);
+    if (d === 'sensor' || d === 'binary_sensor') { sensors.push(room.entities[j]); }
+    else { devices.push(room.entities[j]); }
+  }
+  var h = '';
+  if (sensors.length > 0) {
+    h += '<div class="sensor-bar">';
+    for (var s = 0; s < sensors.length; s++) h += buildSensorChipHTML(sensors[s], room.name);
+    h += '</div>';
+  }
+  h += '<div class="tile-grid">';
+  for (var t = 0; t < devices.length; t++) h += buildTileHTML(devices[t], room.name);
+  h += '</div>';
+  var scenes = [];
+  for (var eid in S.states) {
+    if (Object.prototype.hasOwnProperty.call(S.states, eid) &&
+        eid.indexOf('scene.') === 0 &&
+        sceneMatchesRoom(S.states[eid], room)) {
+      scenes.push(S.states[eid]);
+    }
+  }
+  if (scenes.length > 0) {
+    h += '<div class="section-heading">Scenes</div><div class="tile-grid">';
+    for (var k = 0; k < scenes.length; k++) h += buildSceneTileHTML(scenes[k], room);
+    h += '</div>';
+  }
+  return h;
+}
+
+function renderRoomDetail(roomId) {
+  var room = null;
+  for (var i = 0; i < CFG.rooms.length; i++) {
+    if (CFG.rooms[i].id === roomId) { room = CFG.rooms[i]; break; }
+  }
+  if (!room) return;
+  EL.rmTitle.textContent = room.name;
+  EL.rmGrid.innerHTML = buildRoomContentHTML(room);
+}
+
+function getAlerts() {
+  var obj = S.states['sensor.ops_alerts'];
+  if (!obj || !obj.attributes || !obj.attributes.alerts) return [];
+  return obj.attributes.alerts;
+}
+
+function renderAlertsBadge() {
+  var badge = document.getElementById('bell-badge');
+  if (!badge) return;
+  var count = getAlerts().length;
+  badge.textContent = count > 9 ? '9+' : String(count);
+  badge.className = count > 0 ? 'badge--show' : '';
+}
+
+function buildAlertItemHTML(alert) {
+  var sevClass = alert.severity === 'critical' ? 'alert-sev--critical' :
+                 alert.severity === 'warning'  ? 'alert-sev--warning'  : 'alert-sev--info';
+  return '<div class="alert-item">' +
+    '<div class="alert-sev ' + sevClass + '"></div>' +
+    '<div class="alert-body">' +
+      '<div class="alert-title_">' + (alert.title   || '') + '</div>' +
+      '<div class="alert-msg">'    + (alert.message || '') + '</div>' +
+      '<div class="alert-time">'   + (alert.ts ? relTime(alert.ts) : '') + '</div>' +
+    '</div>' +
+    '<button class="alert-dismiss" data-alert-id="' + alert.id + '" title="Dismiss">✕</button>' +
+    '</div>';
+}
+
+function openAlerts() {
+  var overlay = document.getElementById('alerts-overlay');
+  var list    = document.getElementById('alerts-list');
+  var alerts  = getAlerts();
+  var h = '';
+  if (alerts.length === 0) {
+    h = '<div class="alerts-empty">No alerts</div>';
+  } else {
+    for (var i = 0; i < alerts.length; i++) h += buildAlertItemHTML(alerts[i]);
+  }
+  list.innerHTML = h;
+  overlay.className = 'overlay--show';
+  resetIdle();
+}
+
+function closeAlerts() {
+  document.getElementById('alerts-overlay').className = '';
+  resetIdle();
+}
+
+var LP_SWATCHES = [
+  [255,147,41], [255,87,51], [255,214,10], [48,209,88],
+  [10,132,255], [94,92,230], [255,55,95], [255,255,255]
+];
+var lpCurrent = null;
+
+function openLightSheet(entityId) {
+  var obj = S.states[entityId];
+  if (!obj) return;
+  lpCurrent = entityId;
+  var a = obj.attributes || {};
+  var modes = a.supported_color_modes || [];
+  var hasBri = modes.indexOf('onoff') === -1 || typeof a.brightness === 'number';
+  var hasCt = modes.indexOf('color_temp') !== -1;
+  var hasRgb = modes.indexOf('rgb') !== -1 || modes.indexOf('rgbw') !== -1 ||
+               modes.indexOf('rgbww') !== -1 || modes.indexOf('xy') !== -1 || modes.indexOf('hs') !== -1;
+  var isOn = obj.state === 'on';
+  var name = a.friendly_name || entityId;
+
+  var h = '<div class="lp-head"><div class="lp-title">' + name + '</div>' +
+          '<button class="lp-close" onclick="closeLightSheet()">\u2715</button></div>';
+  h += '<div class="lp-row"><div class="lp-onoff">' +
+       '<button id="lp-on" class="' + (isOn ? 'lp-active' : '') + '" onclick="lpPower(true)">On</button>' +
+       '<button id="lp-off" class="' + (isOn ? '' : 'lp-active') + '" onclick="lpPower(false)">Off</button>' +
+       '</div></div>';
+  if (hasBri) {
+    var pct = (typeof a.brightness === 'number') ? Math.round(a.brightness / 255 * 100) : (isOn ? 100 : 1);
+    h += '<div class="lp-row"><div class="lp-label">Brightness</div>' +
+         '<input id="lp-bri" class="lp-range" type="range" min="1" max="100" value="' + pct + '"></div>';
+  }
+  if (hasCt) {
+    var kmin = a.min_color_temp_kelvin || 2200;
+    var kmax = a.max_color_temp_kelvin || 6500;
+    var kcur = a.color_temp_kelvin || Math.round((kmin + kmax) / 2);
+    h += '<div class="lp-row"><div class="lp-label">Colour temperature</div>' +
+         '<input id="lp-ct" class="lp-range lp-ct" type="range" min="' + kmin + '" max="' + kmax +
+         '" step="50" value="' + kcur + '"></div>';
+  }
+  if (hasRgb) {
+    var sw = '';
+    for (var i = 0; i < LP_SWATCHES.length; i++) {
+      var c = LP_SWATCHES[i];
+      sw += '<span class="lp-swatch" style="background: rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')" data-rgb="' + c.join(',') + '"></span>';
+    }
+    h += '<div class="lp-row"><div class="lp-label">Colour</div><div id="lp-sw">' + sw + '</div></div>';
+  }
+
+  document.getElementById('light-panel').innerHTML = h;
+  document.getElementById('light-overlay').className = 'overlay--show';
+
+  var bri = document.getElementById('lp-bri');
+  if (bri) bri.addEventListener('change', function() {
+    callServiceData('light', 'turn_on', { entity_id: entityId, brightness_pct: parseInt(this.value, 10) }).catch(function() {});
+  });
+  var ct = document.getElementById('lp-ct');
+  if (ct) ct.addEventListener('change', function() {
+    callServiceData('light', 'turn_on', { entity_id: entityId, color_temp_kelvin: parseInt(this.value, 10) }).catch(function() {});
+  });
+  var swrap = document.getElementById('lp-sw');
+  if (swrap) swrap.addEventListener('click', function(e) {
+    var t = e.target;
+    if (t && t.getAttribute('data-rgb')) {
+      var rgb = t.getAttribute('data-rgb').split(',');
+      callServiceData('light', 'turn_on', { entity_id: entityId,
+        rgb_color: [parseInt(rgb[0], 10), parseInt(rgb[1], 10), parseInt(rgb[2], 10)] }).catch(function() {});
+    }
+  });
+  resetIdle();
+}
+
+function lpPower(on) {
+  if (!lpCurrent) return;
+  callServiceData('light', on ? 'turn_on' : 'turn_off', { entity_id: lpCurrent }).catch(function() {});
+  var onB = document.getElementById('lp-on'), offB = document.getElementById('lp-off');
+  if (onB && offB) { onB.className = on ? 'lp-active' : ''; offB.className = on ? '' : 'lp-active'; }
+  resetIdle();
+}
+
+function closeLightSheet() {
+  document.getElementById('light-overlay').className = '';
+  lpCurrent = null;
+  resetIdle();
+}
+document.getElementById('light-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeLightSheet();
+});
+function postState(entityId, state, attributes) {
+  if (CFG.useMock) return Promise.resolve({});
+  return fetch(haUrl('/api/states/' + entityId), {
+    method: 'POST',
+    headers: haHeaders(),
+    body: JSON.stringify({ state: String(state), attributes: attributes || {} })
+  }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+function alertsTopState(alerts) {
+  var rank = { info: 1, warning: 2, critical: 3 };
+  var top = 0;
+  for (var i = 0; i < alerts.length; i++) {
+    var r = rank[alerts[i].severity] || 1;
+    if (r > top) top = r;
+  }
+  return ['none', 'info', 'warning', 'critical'][top];
+}
+
+function dismissAlert(alertId) {
+  var obj = S.states['sensor.ops_alerts'];
+  var filtered = [];
+  if (obj && obj.attributes && obj.attributes.alerts) {
+    for (var i = 0; i < obj.attributes.alerts.length; i++) {
+      if (obj.attributes.alerts[i].id !== alertId) filtered.push(obj.attributes.alerts[i]);
+    }
+    obj.attributes.alerts = filtered;
+    obj.attributes.count = filtered.length;
+  }
+  renderAlertsBadge();
+  openAlerts();
+  // Persist: rewrite sensor.ops_alerts without the dismissed alert (survives reload)
+  postState('sensor.ops_alerts', alertsTopState(filtered), {
+    alerts: filtered, count: filtered.length,
+    friendly_name: 'Ops Alerts', icon: 'mdi:alert-decagram'
+  }).catch(function() {});
+  // Record the dismissal so the hourly Engineer won't resurrect it
+  var dobj = S.states['sensor.ops_alerts_dismissed'];
+  var ids = (dobj && dobj.attributes && dobj.attributes.ids) ? dobj.attributes.ids.slice() : [];
+  var seen = false;
+  for (var j = 0; j < ids.length; j++) { if (ids[j] === alertId) seen = true; }
+  if (!seen) ids.push(alertId);
+  postState('sensor.ops_alerts_dismissed', String(ids.length),
+            { ids: ids, friendly_name: 'Ops Alerts Dismissed' }).catch(function() {});
+}
+
+function render() {
+  renderGlance();
+  // Single-room panels (e.g. a kitchen iPad) skip the room picker and show the room directly.
+  var single = !!(CFG.rooms && CFG.rooms.length === 1);
+  var favH = document.getElementById('fav-heading');
+  var roomsH = document.getElementById('rooms-heading');
+  if (single) {
+    if (favH) favH.style.display = 'none';
+    EL.favGrid.style.display = 'none';
+    EL.roomGrid.style.display = 'none';
+    EL.singleRoom.style.display = '';
+    if (roomsH) roomsH.textContent = CFG.rooms[0].name;
+    EL.singleRoom.innerHTML = buildRoomContentHTML(CFG.rooms[0]);
+  } else {
+    if (favH) favH.style.display = '';
+    EL.favGrid.style.display = '';
+    EL.roomGrid.style.display = '';
+    EL.singleRoom.style.display = 'none';
+    if (roomsH) roomsH.textContent = 'Rooms';
+    renderFavorites();
+    renderRooms();
+  }
+  if (S.currentRoom) renderRoomDetail(S.currentRoom);
+  renderAlertsBadge();
+}
+
+// ─── NAVIGATION ──────────────────────────────────────────────────────────────
+function showOverview(animate) {
+  // Instantly place if animate===false (init), otherwise transition
+  if (animate === false) {
+    EL.ov.style.webkitTransition = 'none';
+    EL.rm.style.webkitTransition = 'none';
+    EL.ov.style.transition = 'none';
+    EL.rm.style.transition = 'none';
+    // Force reflow
+    void EL.ov.offsetWidth;
+  }
+  EL.ov.style.webkitTransform = 'translateX(0)';
+  EL.ov.style.transform = 'translateX(0)';
+  EL.rm.style.webkitTransform = 'translateX(100%)';
+  EL.rm.style.transform = 'translateX(100%)';
+  if (animate === false) {
+    void EL.ov.offsetWidth;
+    EL.ov.style.webkitTransition = '';
+    EL.rm.style.webkitTransition = '';
+    EL.ov.style.transition = '';
+    EL.rm.style.transition = '';
+  }
+  S.currentRoom = null;
+  resetIdle();
+}
+
+function openRoom(roomId) {
+  S.currentRoom = roomId;
+  renderRoomDetail(roomId);
+  EL.ov.style.webkitTransform = 'translateX(-30%)';
+  EL.ov.style.transform = 'translateX(-30%)';
+  EL.rm.style.webkitTransform = 'translateX(0)';
+  EL.rm.style.transform = 'translateX(0)';
+  history.pushState({ room: roomId }, '', '#' + roomId);
+  resetIdle();
+}
+
+// ─── IDLE RETURN ─────────────────────────────────────────────────────────────
+function resetIdle() {
+  if (S.idleTimer) clearTimeout(S.idleTimer);
+  S.idleTimer = setTimeout(function() {
+    if (S.currentRoom) history.back();
+  }, CFG.idleReturnSec * 1000);
+}
+
+// ─── TOGGLE ──────────────────────────────────────────────────────────────────
+function tap(entityId) {
+  var obj = S.states[entityId];
+  if (!obj) return;
+  var wasOn = obj.state === 'on';
+  var newState = wasOn ? 'off' : 'on';
+  // Optimistic update
+  S.pending[entityId] = newState;
+  S.states[entityId] = Object.assign({}, obj, { state: newState });
+  render();
+  callService('homeassistant', 'toggle', entityId).then(function() {
+    // Server will confirm on next poll; clear pending after 3s to avoid stale override
+    setTimeout(function() { delete S.pending[entityId]; }, 3000);
+  }).catch(function() {
+    // Revert
+    delete S.pending[entityId];
+    S.states[entityId] = obj;
+    render();
+  });
+  resetIdle();
+}
+
+function activateScene(sceneId, tileEl) {
+  if (tileEl) {
+    tileEl.className = tileEl.className + ' tile--flash';
+    setTimeout(function() {
+      tileEl.className = tileEl.className.replace(/\s*tile--flash/g, '');
+    }, 350);
+  }
+  callService('scene', 'turn_on', sceneId).catch(function() {});
+  resetIdle();
+}
+
+// ─── EVENT WIRING ─────────────────────────────────────────────────────────────
+window.addEventListener('popstate', function(e) {
+  if (e.state && e.state.room) {
+    S.currentRoom = e.state.room;
+    renderRoomDetail(e.state.room);
+    EL.ov.style.webkitTransform = 'translateX(-30%)';
+    EL.ov.style.transform = 'translateX(-30%)';
+    EL.rm.style.webkitTransform = 'translateX(0)';
+    EL.rm.style.transform = 'translateX(0)';
+  } else {
+    showOverview(true);
+  }
+});
+
+EL.backBtn.addEventListener('click', function() { history.back(); });
+document.addEventListener('touchstart', resetIdle);
+
+function wireTileGrid(el) {
+  var startX, startY, lpTimer = null, lpFired = false;
+  function clearLp() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } }
+  el.addEventListener('touchstart', function(e) {
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    lpFired = false;
+    clearLp();
+    var t = e.target;
+    while (t && t !== el && !(t.getAttribute && t.getAttribute('data-id'))) t = t.parentNode;
+    if (t && t !== el && t.getAttribute('data-id') && t.getAttribute('data-id').indexOf('light.') === 0) {
+      var id = t.getAttribute('data-id');
+      lpTimer = setTimeout(function() { lpFired = true; lpTimer = null; openLightSheet(id); }, 450);
+    }
+  }, false);
+  el.addEventListener('touchmove', function(e) {
+    var dx = Math.abs(e.touches[0].clientX - startX);
+    var dy = Math.abs(e.touches[0].clientY - startY);
+    if (dx > 10 || dy > 10) clearLp();
+  }, false);
+  el.addEventListener('touchend', function(e) {
+    clearLp();
+    if (lpFired) { e.preventDefault(); return; }
+    var dx = Math.abs(e.changedTouches[0].clientX - startX);
+    var dy = Math.abs(e.changedTouches[0].clientY - startY);
+    if (dx > 10 || dy > 10) return;
+    var tile = e.target;
+    while (tile && tile !== el) {
+      if (tile.getAttribute('data-tog') === '1') {
+        e.preventDefault();
+        tap(tile.getAttribute('data-id'));
+        return;
+      }
+      if (tile.getAttribute('data-scene')) {
+        e.preventDefault();
+        activateScene(tile.getAttribute('data-scene'), tile);
+        return;
+      }
+      tile = tile.parentNode;
+    }
+  }, false);
+}
+wireTileGrid(EL.favGrid);
+wireTileGrid(EL.rmGrid);
+wireTileGrid(EL.singleRoom);
+
+document.getElementById('bell-btn').addEventListener('click', openAlerts);
+document.getElementById('alerts-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeAlerts();
+});
+document.getElementById('alerts-list').addEventListener('click', function(e) {
+  var btn = e.target;
+  while (btn && btn !== this) {
+    if (btn.getAttribute('data-alert-id')) {
+      dismissAlert(btn.getAttribute('data-alert-id'));
+      return;
+    }
+    btn = btn.parentNode;
+  }
+});
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+function init() {
+  showOverview(false);   // position screens immediately (no animation)
+  tickClock();
+
+  fetchStates().then(function(list) {
+    var map = {};
+    for (var i = 0; i < list.length; i++) map[list[i].entity_id] = list[i];
+    S.states = map;
+    applyDynamicConfig();
+    S.lastPoll = Date.now();
+    setConn('ok');
+    render();
+    EL.loading.style.display = 'none';
+    schedulePoll();
+  }).catch(function(err) {
+    EL.loading.style.display = 'none';
+    setConn('error');
+    setErr('Cannot reach Home Assistant. Check haBase and token. ' + (err && err.message ? err.message : ''));
+    schedulePoll();
+  });
+}
+
+init();
+</script>
+</body>
+</html>

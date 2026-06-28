@@ -1,0 +1,73 @@
+# Lazarus (Home Assistant integration)
+
+Lazarus is a Home Assistant custom integration that revives legacy iOS devices — iPads and iPhones
+running iOS 10.3 or older — as always-on wall panels. It bundles `panel.html` and serves it as a
+**standalone static page** at `/lazarus/panel.html?panel=<slug>`, completely bypassing the Lovelace
+frontend shell (which old iOS Safari cannot run). It also resolves a curated entity set and publishes
+it as `sensor.lazarus_<name>` so the panel displays the right rooms and devices without any hard-coded
+config in the HTML file itself.
+
+## Why it exists
+
+iOS 10.3 Safari lacks the JavaScript APIs that the modern Home Assistant frontend requires. Rather than
+hacking the HA frontend into compatibility, Lazarus takes the opposite approach: it serves a
+self-contained, dependency-free `panel.html` written in vanilla ES5 JS that works on any browser from
+2012 onwards. The integration wires up the plumbing — static file serving + a sensor that tells the
+panel what to show.
+
+## Features
+
+- **Static panel** served at `/lazarus/panel.html?panel=<slug>` — no Lovelace, no build tools, iOS
+  10.3 compatible
+- **Multi-panel** support: add the integration once per iPad; each entry is named (e.g. *Kitchen*,
+  *Bedroom*) and gets its own `sensor.lazarus_kitchen`, `sensor.lazarus_bedroom`, …
+- **Configurable categories** from the HA UI: light, switch, fan, input_boolean, sensor
+- **Include / exclude** filter: show only a specific list, or show everything except a list
+- **Favourites** strip: entities pinned to the panel's top strip
+- **Rooms = HA Areas**: the panel mirrors your HA area assignments automatically
+
+## Install
+
+**HACS (custom repo):** Add `https://github.com/nunogbento/ha-lazarus` as a custom Integration
+repository in HACS, install *Lazarus*, then restart Home Assistant.
+
+**Manual:** Copy `custom_components/lazarus/` into your HA `config/custom_components/` directory,
+then restart Home Assistant.
+
+## Configuration
+
+1. Go to **Settings → Devices & Services → Add Integration** and search for **Lazarus**.
+2. Enter a name for this panel (e.g. *Kitchen*, *Main*, *Bedroom*). Each name maps to a sensor and a
+   URL — use a different name for each iPad.
+3. Click **Configure** on the new entry to open the options flow:
+   - **Step 1 — Categories**: pick the device categories to show (`light`, `switch`, `sensor`, …) and
+     whether to refine by include or exclude. The current panel URL is displayed here — copy it to your
+     iPad's home screen.
+   - **Step 2 — Entities & Favourites**: optionally pick the include/exclude list and the entities to
+     pin in the Favourites strip.
+4. Open the displayed URL on your iPad (e.g. `http://<ha-ip>/lazarus/panel.html?panel=kitchen`).
+
+The config page shows each panel's exact URL so you can bookmark it directly on the iPad.
+
+## Multi-panel setup
+
+Add the integration **once per iPad**. Each entry has its own filter, favourites, and sensor. All
+iPads share the same `panel.html` — they each select the right sensor via `?panel=<name>` in the URL.
+With no `?panel=` argument the panel auto-detects the first `sensor.lazarus_*` that has rooms, so a
+single-panel setup needs no URL change.
+
+## Technical notes
+
+- The **`sensor` category resolves to temperature + humidity only**. The panel's sensor bar supports
+  nothing else yet; everything else (binary sensors, power/energy, motion, batteries) is excluded by
+  construction to keep the picker short. To add more sensor types, extend `SENSOR_DEVICE_CLASSES` in
+  `custom_components/lazarus/const.py`.
+- The static path is registered once per HA instance (guarded by `lazarus_static_registered` in
+  `hass.data`) and is not unregistered on entry unload — HA does not support removing static paths at
+  runtime.
+- `panel.html` falls back to the hardcoded `CFG` object when no `sensor.lazarus_*` is present, so
+  the panel always works even before the integration is configured.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

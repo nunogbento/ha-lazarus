@@ -1,0 +1,44 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a panel",
+        "description": "Name this panel (e.g. Kitchen, Bedroom). Each panel gets its own sensor (sensor.lazarus_<name>) and its own filter — add one per iPad. The iPad selects it via ?panel=<name> in its URL.",
+        "data": {
+          "name": "Panel name"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "A panel with that name already exists."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Categories",
+        "description": "Pick the device categories to show on the panel, then choose how to refine them.\n\n📱 Open this panel on the iPad at:\n{url}",
+        "data": {
+          "domains": "Device categories",
+          "filter_mode": "Refine by"
+        }
+      },
+      "entities": {
+        "title": "Include / exclude + favourites",
+        "description": "Mode: {mode}. In 'exclude' mode the listed entities are removed from the chosen categories; in 'include' mode only the listed entities are shown. Favourites are pinned to the panel's top strip.\n\n📱 Open this panel on the iPad at:\n{url}",
+        "data": {
+          "entities": "Entities to include/exclude",
+          "favorites": "Favourites"
+        }
+      }
+    }
+  },
+  "selector": {
+    "filter_mode": {
+      "options": {
+        "exclude": "All in categories, except a list (exclude)",
+        "include": "Only a specific list (include)"
+      }
+    }
+  }
+}

@@ -11,6 +11,9 @@ from homeassistant.util import slugify
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -20,7 +23,9 @@ from .const import (
     CONF_DOMAINS,
     CONF_ENTITIES,
     CONF_FAVORITES,
+    CONF_IDLE_RETURN,
     CONF_MODE,
+    DEFAULT_IDLE_RETURN,
     DOMAIN,
     SUPPORTED_DOMAINS,
     is_renderable,
@@ -56,6 +61,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
     def __init__(self) -> None:
         self._domains: list[str] = []
         self._mode: str = "exclude"
+        self._idle: int = DEFAULT_IDLE_RETURN
 
     def _panel_url(self) -> str:
         """The URL to open this panel on its iPad (…/lazarus/panel.html?panel=<slug>)."""
@@ -72,6 +78,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             self._domains = user_input[CONF_DOMAINS]
             self._mode = user_input[CONF_MODE]
+            self._idle = int(user_input.get(CONF_IDLE_RETURN, DEFAULT_IDLE_RETURN))
             return await self.async_step_entities()
 
         schema = vol.Schema(
@@ -96,6 +103,15 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
                         translation_key="filter_mode",
                     )
                 ),
+                vol.Optional(
+                    CONF_IDLE_RETURN,
+                    default=opts.get(CONF_IDLE_RETURN, DEFAULT_IDLE_RETURN),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=3600, step=5, unit_of_measurement="seconds",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
             }
         )
         return self.async_show_form(
@@ -111,6 +127,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
                 data={
                     CONF_DOMAINS: self._domains,
                     CONF_MODE: self._mode,
+                    CONF_IDLE_RETURN: self._idle,
                     CONF_ENTITIES: user_input.get(CONF_ENTITIES, []),
                     CONF_FAVORITES: user_input.get(CONF_FAVORITES, []),
                 },

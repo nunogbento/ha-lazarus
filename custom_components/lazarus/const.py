@@ -6,6 +6,8 @@ CONF_DOMAINS = "domains"
 CONF_MODE = "filter_mode"        # "exclude" (all renderable minus list) or "include" (only list)
 CONF_ENTITIES = "entities"       # the include/exclude list
 CONF_FAVORITES = "favorites"     # entities pinned to the panel's Favourites strip
+CONF_IDLE_RETURN = "idle_return_sec"  # secs of no-touch before the panel returns to home (0 = never)
+DEFAULT_IDLE_RETURN = 0
 
 # Categories offered on the config page = ONLY what the panel actually renders today:
 #   - toggle domains it can control

@@ -15,7 +15,9 @@ from .const import (
     CONF_DOMAINS,
     CONF_ENTITIES,
     CONF_FAVORITES,
+    CONF_IDLE_RETURN,
     CONF_MODE,
+    DEFAULT_IDLE_RETURN,
     SUPPORTED_DOMAINS,
     is_renderable,
 )
@@ -62,6 +64,7 @@ class LazarusSensor(SensorEntity):
         mode = opts.get(CONF_MODE, "exclude")
         listed = set(opts.get(CONF_ENTITIES, []))
         favorites = list(opts.get(CONF_FAVORITES, []))
+        idle_return = int(opts.get(CONF_IDLE_RETURN, DEFAULT_IDLE_RETURN))
 
         areas = ar.async_get(self.hass)
         ents = er.async_get(self.hass)
@@ -111,6 +114,7 @@ class LazarusSensor(SensorEntity):
         self._attr_extra_state_attributes = {
             "rooms": rooms,
             "favorites": favorites,
+            "idle_return_sec": idle_return,
             "filter_mode": mode,
             "domains": domains,
         }

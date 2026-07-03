@@ -20,7 +20,8 @@
         "description": "Pick the device categories to show on the panel, then choose how to refine them.\n\n📱 Open this panel on the iPad at:\n{url}",
         "data": {
           "domains": "Device categories",
-          "filter_mode": "Refine by"
+          "filter_mode": "Refine by",
+          "idle_return_sec": "Return to home after (seconds, 0 = stay in room)"
         }
       },
       "entities": {

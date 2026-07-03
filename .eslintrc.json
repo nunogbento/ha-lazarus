@@ -1,0 +1,23 @@
+{
+  "env": { "browser": true, "es6": true },
+  "plugins": ["compat", "html"],
+  "settings": { "polyfills": [] },
+  "rules": {
+    "compat/compat": "error",
+    "no-restricted-syntax": [
+      "error",
+      {
+        "selector": "AwaitExpression",
+        "message": "async/await not supported on iOS 10.3 — use .then()/.catch()"
+      },
+      {
+        "selector": "ChainExpression",
+        "message": "Optional chaining ?. not supported on iOS 10.3"
+      },
+      {
+        "selector": "LogicalExpression[operator='??']",
+        "message": "Nullish coalescing ?? not supported on iOS 10.3"
+      }
+    ]
+  }
+}

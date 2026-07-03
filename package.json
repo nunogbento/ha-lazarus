@@ -1,0 +1,14 @@
+{
+  "name": "lazarus-panel",
+  "private": true,
+  "description": "Lazarus HA wall panel — iOS 10.3 compat lint scaffold",
+  "browserslist": ["ios_saf >= 10.3"],
+  "scripts": {
+    "lint": "eslint --ext .html custom_components/lazarus/www/panel.html"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "eslint-plugin-compat": "^4.2.0",
+    "eslint-plugin-html": "^7.1.0"
+  }
+}

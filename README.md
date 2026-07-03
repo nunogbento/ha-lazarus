@@ -1,4 +1,11 @@
-# Lazarus (Home Assistant integration)
+<p align="center">
+  <img src="branding/icon.png" width="128" alt="Lazarus logo">
+</p>
+
+<h1 align="center">Lazarus</h1>
+
+<p align="center"><em>Give your old tablets a second life.</em><br>
+A Home Assistant wall panel for legacy iPads &amp; iPhones (iOS 10.3+).</p>
 
 Lazarus is a Home Assistant custom integration that revives legacy iOS devices — iPads and iPhones
 running iOS 10.3 or older — as always-on wall panels. It bundles `panel.html` and serves it as a
@@ -23,6 +30,7 @@ panel what to show.
   *Bedroom*) and gets its own `sensor.lazarus_kitchen`, `sensor.lazarus_bedroom`, …
 - **Configurable categories** from the HA UI: light, switch, fan, input_boolean, sensor
 - **Include / exclude** filter: show only a specific list, or show everything except a list
+- **Idle behaviour** configurable from the UI: *Return to home after N seconds* (0 = stay in the selected room)
 - **Favourites** strip: entities pinned to the panel's top strip
 - **Rooms = HA Areas**: the panel mirrors your HA area assignments automatically
 

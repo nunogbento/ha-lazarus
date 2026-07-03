@@ -405,91 +405,23 @@
 // Set useMock:true to run from file:// with no HA; set haBase + token for real HA.
 var CFG = {
   haBase:         '',
-  token:          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiOTc2MDUyOWEzZWI0MzRhODk0YTRjYzg2M2RiMzU2OSIsImlhdCI6MTc4MTg1OTY0MSwiZXhwIjoyMDk3MjE5NjQxfQ.IuRoSZztmkZbPG8sfW0zrcqdLCXTyW3M8HwWrwlhqtQ',
+  token:          '',
   pollSeconds:    5,
-  idleReturnSec:  60,
+  idleReturnSec:  0,
   useMock:        false,
-  panelSensor:    '',   // optional: force a specific Wall Panel config sensor (else ?panel= / auto-detect)
+  panelSensor:    '',   // optional: force a specific Lazarus config sensor (else ?panel= / auto-detect)
 
   rooms: [
-    { id:'living',    name:'Living Room',      icon:'sofa',    entities:[
-        'light.living_room',
-        'light.lightbulb_169_2',
-        'light.lightbulb_171_2',
-        'light.reading_light',
-        'light.side_light_1',
-        'light.side_light_2',
-        'light.wall_1',
-        'light.wall_2',
-        'light.tv_strip',
-        'sensor.lg_ac_current_temperature'
-    ]},
-    { id:'dining',    name:'Dining Room',      icon:'kitchen', entities:[
-        'light.dining_room',
-        'light.shellydimmer2_e89f6d84b745',
-        'light.head_wall',
-        'light.side_lamp',
-        'light.side_wall_1',
-        'light.side_wall_2'
-    ]},
-    { id:'master',    name:'Master Bedroom',   icon:'bed',     entities:[
-        'light.master_bedroom',
-        'light.bedroom_left',
-        'light.hue_ambiance_lamp_1_2',
-        'light.hue_ambiance_lamp_1',
-        'light.hue_ambiance_candle_1',
-        'light.hue_ambiance_candle_1_2',
-        'light.hue_color_spot_1',
-        'light.hue_color_spot_1_2',
-        'light.hue_color_spot_2',
-        'light.master_bed_strip_lightbulb_a',
-        'light.0x4c5bb3fffe456a4f',
-        'sensor.master_temperature',
-        'sensor.master_humidity',
-        'sensor.master_wc_temperature',
-        'sensor.master_wc_humidity'
-    ]},
-    { id:'margarida', name:'Margarida',         icon:'bed',     entities:[
-        'light.lightbulb_173',
-        'light.0x000b57fffed94577',
-        'light.0x000b57fffee98a21',
-        'light.controller_rgb_ir_mini_9183c1'
-    ]},
-    { id:'vasco',     name:'Vasco',             icon:'bed',     entities:[
-        'light.0x000d6ffffefc2f34',
-        'light.controller_rgb_ir_mini_119afe'
-    ]},
-    { id:'guest',     name:'Guest Bedroom',     icon:'bed',     entities:[
-        'light.guest_room',
-        'light.guest_bedroom_lights',
-        'light.0x086bd7fffe088bb7',
-        'light.lightbulb_170_2',
-        'light.lightbulb_174_2'
-    ]},
-    { id:'studio',    name:'Studio',            icon:'bulb',    entities:[
-        'light.lightbulb_167',
-        'light.0x00158d00032ca58e',
-        'light.0x001788010120ed56',
-        'light.0x90fd9ffffe89892c'
-    ]},
-    { id:'other',     name:'Hallway & More',    icon:'door',    entities:[
-        'light.0x00158d00044bd42c_l1',
-        'light.hallway_stairs_1_2_switch',
-        'light.lightbulb_172_2',
-        'light.lightbulb_169',
-        'light.lightbulb_173_2',
-        'light.out_light',
-        'light.controller_rgb_w_ir_aa26a0',
-        'light.closet_light_lightbulb_b',
-        'sensor.attic_wc_temperature',
-        'sensor.attic_wc_humidity'
-    ]}
+    { id:'living',   name:'Living Room', icon:'sofa',    entities:['light.living_main','light.living_lamp','sensor.living_temp','sensor.living_humidity'] },
+    { id:'bedroom',  name:'Bedroom',     icon:'bed',     entities:['light.bedroom_main','light.bedroom_side','switch.bedroom_fan'] },
+    { id:'kitchen',  name:'Kitchen',     icon:'kitchen', entities:['light.kitchen','switch.kitchen_exhaust','sensor.kitchen_temp'] },
+    { id:'entrance', name:'Entrance',    icon:'door',    entities:['light.entrance','switch.entrance_spots'] }
   ],
-  // Favourites = individual devices only (NOT room light-groups — tapping a group toggles every
-  // light in the room, which reads as an accidental mis-tap). Rooms are reached via the Rooms section.
+  // Fallback demo config only — the real layout comes from sensor.lazarus_<panel> (configured in HA).
+  // Favourites = individual devices (a room light-group would toggle the whole room on a tap).
   favorites: [
-    'light.out_light',
-    'sensor.master_temperature'
+    'light.living_main',
+    'sensor.living_temp'
   ]
 };
 
@@ -735,7 +667,11 @@ function friendlyName(stateObj, stripPrefix) {
 function displayState(stateObj) {
   var a = stateObj.attributes || {};
   var unit = a.unit_of_measurement || '';
-  if (unit)             return stateObj.state + ' ' + unit;
+  if (unit) {
+    var n = parseFloat(stateObj.state);
+    var v = isNaN(n) ? stateObj.state : (Math.round(n * 100) / 100); // 28.3999996 -> 28.4
+    return v + ' ' + unit;
+  }
   if (stateObj.state === 'on')  return 'On';
   if (stateObj.state === 'off') return 'Off';
   return stateObj.state;
@@ -914,6 +850,7 @@ function applyDynamicConfig() {
   }
   if (rooms.length > 0) CFG.rooms = rooms;
   if (wp.attributes.favorites) CFG.favorites = wp.attributes.favorites.slice();
+  if (typeof wp.attributes.idle_return_sec === 'number') CFG.idleReturnSec = wp.attributes.idle_return_sec;
 }
 function renderRooms() {
   var h = '';
@@ -1259,6 +1196,7 @@ function openRoom(roomId) {
 // ─── IDLE RETURN ─────────────────────────────────────────────────────────────
 function resetIdle() {
   if (S.idleTimer) clearTimeout(S.idleTimer);
+  if (!CFG.idleReturnSec) return;   // 0 = never auto-return; stay in the selected room
   S.idleTimer = setTimeout(function() {
     if (S.currentRoom) history.back();
   }, CFG.idleReturnSec * 1000);
@@ -1315,45 +1253,73 @@ EL.backBtn.addEventListener('click', function() { history.back(); });
 document.addEventListener('touchstart', resetIdle);
 
 function wireTileGrid(el) {
-  var startX, startY, lpTimer = null, lpFired = false;
+  var startX, startY, lpTimer = null, lpFired = false, lastTouch = 0;
+  var mTimer = null, mFired = false;
   function clearLp() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } }
+  function clearM() { if (mTimer) { clearTimeout(mTimer); mTimer = null; } }
+  function lightTileId(target) {
+    var t = target;
+    while (t && t !== el && !(t.getAttribute && t.getAttribute('data-id'))) t = t.parentNode;
+    if (t && t !== el && t.getAttribute('data-id') && t.getAttribute('data-id').indexOf('light.') === 0) {
+      return t.getAttribute('data-id');
+    }
+    return null;
+  }
+  function activate(target) {
+    var tile = target;
+    while (tile && tile !== el) {
+      if (tile.getAttribute && tile.getAttribute('data-tog') === '1') { tap(tile.getAttribute('data-id')); return true; }
+      if (tile.getAttribute && tile.getAttribute('data-scene')) { activateScene(tile.getAttribute('data-scene'), tile); return true; }
+      tile = tile.parentNode;
+    }
+    return false;
+  }
+
+  // Touch (legacy devices): tap = toggle, long-press = detail sheet.
   el.addEventListener('touchstart', function(e) {
+    lastTouch = Date.now();
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
     lpFired = false;
     clearLp();
-    var t = e.target;
-    while (t && t !== el && !(t.getAttribute && t.getAttribute('data-id'))) t = t.parentNode;
-    if (t && t !== el && t.getAttribute('data-id') && t.getAttribute('data-id').indexOf('light.') === 0) {
-      var id = t.getAttribute('data-id');
-      lpTimer = setTimeout(function() { lpFired = true; lpTimer = null; openLightSheet(id); }, 450);
-    }
+    var id = lightTileId(e.target);
+    if (id) lpTimer = setTimeout(function() { lpFired = true; lpTimer = null; openLightSheet(id); }, 450);
   }, false);
   el.addEventListener('touchmove', function(e) {
-    var dx = Math.abs(e.touches[0].clientX - startX);
-    var dy = Math.abs(e.touches[0].clientY - startY);
-    if (dx > 10 || dy > 10) clearLp();
+    if (Math.abs(e.touches[0].clientX - startX) > 10 || Math.abs(e.touches[0].clientY - startY) > 10) clearLp();
   }, false);
   el.addEventListener('touchend', function(e) {
     clearLp();
+    lastTouch = Date.now();
     if (lpFired) { e.preventDefault(); return; }
-    var dx = Math.abs(e.changedTouches[0].clientX - startX);
-    var dy = Math.abs(e.changedTouches[0].clientY - startY);
-    if (dx > 10 || dy > 10) return;
-    var tile = e.target;
-    while (tile && tile !== el) {
-      if (tile.getAttribute('data-tog') === '1') {
-        e.preventDefault();
-        tap(tile.getAttribute('data-id'));
-        return;
-      }
-      if (tile.getAttribute('data-scene')) {
-        e.preventDefault();
-        activateScene(tile.getAttribute('data-scene'), tile);
-        return;
-      }
-      tile = tile.parentNode;
-    }
+    if (Math.abs(e.changedTouches[0].clientX - startX) > 10 || Math.abs(e.changedTouches[0].clientY - startY) > 10) return;
+    if (activate(e.target)) e.preventDefault();
+  }, false);
+
+  // Mouse (modern browsers): click = toggle, long-press OR right-click = detail sheet.
+  el.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    if (Date.now() - lastTouch < 700) return; // ghost mousedown after a touch
+    mFired = false;
+    clearM();
+    startX = e.clientX;
+    startY = e.clientY;
+    var id = lightTileId(e.target);
+    if (id) mTimer = setTimeout(function() { mFired = true; mTimer = null; openLightSheet(id); }, 450);
+  }, false);
+  el.addEventListener('mousemove', function(e) {
+    if (mTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) clearM();
+  }, false);
+  el.addEventListener('mouseup', clearM, false);
+  el.addEventListener('mouseleave', clearM, false);
+  el.addEventListener('contextmenu', function(e) {
+    var id = lightTileId(e.target);
+    if (id) { e.preventDefault(); openLightSheet(id); }
+  }, false);
+  el.addEventListener('click', function(e) {
+    if (Date.now() - lastTouch < 700) return; // ghost click after a touch
+    if (mFired) { mFired = false; return; }   // a long-mousedown already opened the sheet
+    activate(e.target);
   }, false);
 }
 wireTileGrid(EL.favGrid);

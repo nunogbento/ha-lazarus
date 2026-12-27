@@ -14,18 +14,19 @@ DEFAULT_IDLE_RETURN = 0
 #   - the "sensor" category, which resolves to TEMPERATURE + HUMIDITY only (the panel's sensor bar
 #     supports nothing else yet). Everything else — binary_sensors, power/energy, motion, batteries,
 #     versions, … — is excluded by construction, so the picker stays short and usable.
-# Scenes are handled separately (matched to rooms by name).
+#   - scenes, published per room as `scenes` (grouped by HA area), not as `entities`
+SCENE_DOMAIN = "scene"
 TOGGLE_DOMAINS = ("light", "switch", "fan", "input_boolean")
 SENSOR_DEVICE_CLASSES = ("temperature", "humidity")  # extend when the panel supports more
 
-SUPPORTED_DOMAINS = ["light", "switch", "fan", "input_boolean", "sensor"]
+SUPPORTED_DOMAINS = ["light", "switch", "fan", "input_boolean", "sensor", SCENE_DOMAIN]
 
 
 def is_renderable(dom, ent, state):
-    """True only for entities the panel can actually render: controllable toggles + temp/humidity."""
+    """True only for entities the panel can actually render: toggles, scenes, temp/humidity."""
     if ent is not None and (ent.entity_category is not None or ent.hidden_by is not None):
         return False  # diagnostic/config + hidden (device chip temp, batteries, ...)
-    if dom in TOGGLE_DOMAINS:
+    if dom in TOGGLE_DOMAINS or dom == SCENE_DOMAIN:
         return True
     if dom == "sensor" and state is not None:
         attrs = state.attributes

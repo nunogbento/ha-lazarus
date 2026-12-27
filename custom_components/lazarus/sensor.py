@@ -18,6 +18,7 @@ from .const import (
     CONF_IDLE_RETURN,
     CONF_MODE,
     DEFAULT_IDLE_RETURN,
+    SCENE_DOMAIN,
     SUPPORTED_DOMAINS,
     is_renderable,
 )
@@ -71,6 +72,7 @@ class LazarusSensor(SensorEntity):
         devs = dr.async_get(self.hass)
 
         grouped: dict[str, list] = {}
+        scenes: dict[str, list] = {}
         count = 0
         for state in self.hass.states.async_all():
             eid = state.entity_id
@@ -80,7 +82,7 @@ class LazarusSensor(SensorEntity):
             if dom not in domains:
                 continue
             ent = ents.async_get(eid)
-            # Hard guard: only entities the panel can render (toggles + temp/humidity sensors).
+            # Hard guard: only entities the panel can render (toggles, scenes, temp/humidity sensors).
             if not is_renderable(dom, ent, state):
                 continue
             if mode == "include":
@@ -90,6 +92,12 @@ class LazarusSensor(SensorEntity):
                 continue
 
             area_id = self._area_of(ent, devs)
+            if dom == SCENE_DOMAIN:
+                # Hand-written HA scenes first, then integration-provided ones (Hue, ...), by name.
+                native = ent is None or ent.platform == "homeassistant"
+                name = state.attributes.get("friendly_name") or eid
+                scenes.setdefault(area_id, []).append((not native, name.lower(), eid))
+                continue
             grouped.setdefault(area_id, []).append(
                 {
                     "entity_id": eid,
@@ -100,14 +108,23 @@ class LazarusSensor(SensorEntity):
             count += 1
 
         rooms = []
-        for area_id, items in grouped.items():
+        for area_id in grouped.keys() | scenes.keys():
+            items = grouped.get(area_id, [])
             if area_id == "_other":
                 name = "Other"
             else:
                 area = areas.async_get_area(area_id)
                 name = area.name if area else area_id
             items.sort(key=lambda x: x["name"])
-            rooms.append({"id": area_id, "name": name, "entities": items})
+            rooms.append(
+                {
+                    "id": area_id,
+                    "name": name,
+                    "entities": items,
+                    # IDs only: the attributes must stay under the recorder's 16 KB limit.
+                    "scenes": [eid for _, _, eid in sorted(scenes.get(area_id, []))],
+                }
+            )
         rooms.sort(key=lambda r: (r["id"] == "_other", r["name"]))
 
         self._attr_native_value = count

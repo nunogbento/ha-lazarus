@@ -4,7 +4,8 @@ import pathlib
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.components.http import StaticPathConfig
-from .const import DOMAIN
+from homeassistant.helpers import entity_registry as er
+from .const import CONF_DOMAINS, CONF_ENTITIES, CONF_MODE, DOMAIN, SCENE_DOMAIN
 
 PLATFORMS = ["sensor"]
 
@@ -23,6 +24,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 False,
             )
         ])
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """1.1 -> 1.2: scenes became a category; switch them on so existing panels keep theirs."""
+    if entry.version == 1 and entry.minor_version < 2:
+        options = dict(entry.options)
+        domains = options.get(CONF_DOMAINS)
+        if domains and SCENE_DOMAIN not in domains:
+            options[CONF_DOMAINS] = [*domains, SCENE_DOMAIN]
+            if options.get(CONF_MODE) == "include":
+                # Include mode shows only listed entities, so list the scenes that exist today.
+                listed = options.get(CONF_ENTITIES, [])
+                found = [
+                    e.entity_id
+                    for e in er.async_get(hass).entities.values()
+                    if e.domain == SCENE_DOMAIN and e.entity_id not in listed
+                ]
+                options[CONF_ENTITIES] = [*listed, *found]
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 

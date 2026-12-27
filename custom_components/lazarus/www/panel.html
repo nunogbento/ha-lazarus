@@ -227,9 +227,30 @@
     @-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
     @keyframes spin          { to {         transform: rotate(360deg); } }
 
-    /* ── Scene tile ── */
-    .tile--scene { cursor: pointer; }
-    .tile--flash { background: rgba(10,132,255,0.22) !important; }
+    /* ── Scene chips ── (solid backgrounds only: blur crashes the iOS 10.3 GPU) */
+    .scene-bar { display: -webkit-box; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 0 20px 2px; }
+    .scene-chip {
+      display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center;
+      background: var(--surface); border-radius: 12px;
+      min-height: 44px; padding: 0 15px 0 12px; margin: 0 10px 10px 0;
+      font-size: 15px; font-weight: 600; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+    }
+    .scene-chip .tile__icon { width: 18px; height: 18px; color: var(--text-2); margin-right: 8px; -webkit-box-flex: 0; flex: none; }
+    .scene-chip--flash  { background: rgba(10,132,255,0.35); }
+    .scene-chip--failed { background: rgba(255,69,58,0.25); }
+
+    /* ── Sign-in screen ── */
+    #login { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #login.login--show { display: block; }
+    #login-form { max-width: 340px; margin: 0 auto; padding: 72px 20px 32px; }
+    .login-title { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+    .login-sub   { font-size: 14px; color: var(--text-2); margin: 6px 0 20px; line-height: 1.4; }
+    .login-label { display: block; font-size: 13px; color: var(--text-2); margin: 14px 0 6px; }
+    .login-input { display: block; width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px; font-size: 16px; color: var(--text-1); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; -webkit-appearance: none; }
+    .login-btn   { display: block; width: 100%; height: 48px; margin-top: 22px; font-size: 16px; font-weight: 600; color: #fff; background: var(--blue); border: none; border-radius: 12px; -webkit-appearance: none; }
+    .login-btn[disabled] { opacity: 0.5; }
+    .login-err   { margin: 0 0 4px; }
 
     /* ── Bell + alerts badge ── */
     #bell-btn {
@@ -340,6 +361,15 @@
   </style>
 </head>
 <body>
+<div id="login">
+  <form id="login-form">
+    <div class="login-title">Sign in</div>
+    <div class="login-sub">Use a Home Assistant account. This device stays signed in.</div>
+    <div id="login-err" class="err-banner login-err"></div>
+    <div id="login-fields"></div>
+    <button id="login-btn" class="login-btn" type="submit">Sign in</button>
+  </form>
+</div>
 <div id="app">
 
   <div id="loading"><div class="spinner"></div><div>Loading…</div></div>
@@ -350,7 +380,7 @@
       <div class="header__row">
         <div class="header__title">Home</div>
         <div style="display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;gap:12px;">
-          <button id="bell-btn"><span>🔔</span><span id="bell-badge"></span></button>
+          <button id="bell-btn" style="display:none;"><span>🔔</span><span id="bell-badge"></span></button>
           <button id="refresh-btn" onclick="location.reload()" style="background:none;border:none;color:var(--text-sec);padding:4px 8px;font-size:22px;line-height:1;cursor:pointer;">↻</button>
           <div id="conn-ov" class="conn"><div class="conn__dot"></div><span>Live</span></div>
         </div>
@@ -402,10 +432,10 @@
 /* jshint esversion:6 */
 
 // ─── CONFIG ──────────────────────────────────────────────────────────────────
-// Set useMock:true to run from file:// with no HA; set haBase + token for real HA.
+// Set useMock:true to run from file:// with no HA. Never put a token in this file: it is served
+// without authentication. Each device signs in to HA itself (see AUTH below).
 var CFG = {
   haBase:         '',
-  token:          '',
   pollSeconds:    5,
   idleReturnSec:  0,
   useMock:        false,
@@ -498,6 +528,7 @@ function iconForEntity(entityId, domain) {
 var S = {
   states:       {},   // entity_id -> state object
   pending:      {},   // optimistic overrides
+  sceneFailed:  {},   // scene ids whose last activation just failed
   lastPoll:     0,
   errorCount:   0,
   currentRoom:  null,
@@ -526,40 +557,225 @@ function haUrl(path) {
   return (CFG.haBase || '') + path;
 }
 
-function haHeaders() {
-  return { 'Authorization': 'Bearer ' + CFG.token, 'Content-Type': 'application/json' };
+// ─── AUTH ────────────────────────────────────────────────────────────────────
+// HA's own login flow: the device keeps a refresh token in localStorage and trades it for
+// short-lived access tokens. Nothing secret is ever part of the served page.
+var AUTH_KEY = 'lazarus_auth';
+var AUTH = { refresh: null, access: null, expires: 0, pending: null, flowId: null, fields: [] };
+
+try { AUTH.refresh = window.localStorage.getItem(AUTH_KEY); } catch (e) { /* storage blocked */ }
+
+function authClientId() { return window.location.protocol + '//' + window.location.host + '/'; }
+
+function saveRefresh(token) {
+  AUTH.refresh = token;
+  try {
+    if (token) window.localStorage.setItem(AUTH_KEY, token);
+    else window.localStorage.removeItem(AUTH_KEY);
+  } catch (e) { /* private browsing: signed in until the page reloads */ }
 }
 
-function fetchStates() {
-  if (CFG.useMock) return Promise.resolve(MOCK.slice());
-  return fetch(haUrl('/api/states'), { headers: haHeaders() }).then(function(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+function needLogin() {
+  saveRefresh(null);
+  AUTH.access = null;
+  showLogin();
+  var err = new Error('Sign-in required');
+  err.needLogin = true;
+  return err;
+}
+
+function tokenRequest(params) {
+  var body = 'client_id=' + encodeURIComponent(authClientId());
+  for (var k in params) {
+    if (Object.prototype.hasOwnProperty.call(params, k)) body += '&' + k + '=' + encodeURIComponent(params[k]);
+  }
+  return fetch(haUrl('/auth/token'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body
+  }).then(function(r) {
+    if (!r.ok) {
+      var err = new Error('HTTP ' + r.status);
+      err.status = r.status;
+      throw err;
+    }
+    return r.json();
+  }).then(function(t) {
+    if (t.refresh_token) saveRefresh(t.refresh_token);
+    AUTH.access = t.access_token;
+    AUTH.expires = Date.now() + (t.expires_in - 60) * 1000;
+    return AUTH.access;
+  });
+}
+
+function accessToken() {
+  if (AUTH.access && Date.now() < AUTH.expires) return Promise.resolve(AUTH.access);
+  if (!AUTH.refresh) return Promise.reject(needLogin());
+  if (!AUTH.pending) {
+    AUTH.pending = tokenRequest({ grant_type: 'refresh_token', refresh_token: AUTH.refresh }).then(function(t) {
+      AUTH.pending = null;
+      return t;
+    }, function(err) {
+      AUTH.pending = null;
+      // Only a refusal by HA means signed out; an outage or restart must not drop the session
+      throw (err.status === 400 || err.status === 403) ? needLogin() : err;
+    });
+  }
+  return AUTH.pending;
+}
+
+function haFetch(path, method, data, isRetry) {
+  return accessToken().then(function(token) {
+    var opts = { method: method, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' } };
+    if (data) opts.body = JSON.stringify(data);
+    return fetch(haUrl(path), opts).then(function(r) {
+      if (r.status === 401) {
+        if (AUTH.access === token) AUTH.access = null;
+        if (isRetry) throw needLogin();
+        return haFetch(path, method, data, true);
+      }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  });
+}
+
+// ─── SIGN-IN SCREEN ──────────────────────────────────────────────────────────
+var LOGIN_LABELS = { username: 'Username', password: 'Password', code: 'Two-factor code', user: 'User', multi_factor_auth_module: 'Two-factor method' };
+var LOGIN_ERRORS = { invalid_auth: 'Wrong username or password.', invalid_code: 'Wrong code.' };
+
+function esc(v) {
+  return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function loginError(msg) {
+  var el = document.getElementById('login-err');
+  el.textContent = msg || '';
+  el.className = 'err-banner login-err' + (msg ? ' err-banner--show' : '');
+}
+
+function loginBusy(busy) { document.getElementById('login-btn').disabled = busy; }
+
+function loginPost(path, data) {
+  data.client_id = authClientId();
+  return fetch(haUrl(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  }).then(function(r) {
+    if (!r.ok) {
+      var err = new Error('HTTP ' + r.status);
+      err.status = r.status;
+      throw err;
+    }
     return r.json();
   });
+}
+
+function showLogin() {
+  var el = document.getElementById('login');
+  if (el.className === 'login--show') return;
+  el.className = 'login--show';
+  EL.loading.style.display = 'none';
+  startLoginFlow('');
+}
+
+function startLoginFlow(msg) {
+  AUTH.flowId = null;
+  document.getElementById('login-fields').innerHTML = '';
+  loginError(msg);
+  loginBusy(true);
+  fetch(haUrl('/auth/providers')).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(res) {
+    var list = res.providers || res;   // older HA returns the bare list
+    var p = list[0];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].type === 'homeassistant') { p = list[i]; break; }
+    }
+    return loginPost('/auth/login_flow', {
+      handler: [p.type, p.id],
+      redirect_uri: window.location.href.split(/[?#]/)[0]
+    });
+  }).then(function(step) { return handleLoginStep(step, msg); }).catch(loginFailed);
+}
+
+function loginFailed(err) {
+  loginBusy(false);
+  if (err.status === 404) { startLoginFlow('Sign-in timed out. Please try again.'); return; }
+  loginError(err.status === 403 ? 'Home Assistant refused this sign-in. The account or this device may be blocked.'
+                                : 'Cannot reach Home Assistant. Tap Sign in to try again.');
+}
+
+function handleLoginStep(step, msg) {
+  loginBusy(false);
+  if (step.type === 'create_entry') {
+    return tokenRequest({ grant_type: 'authorization_code', code: step.result }).then(function() {
+      AUTH.flowId = null;
+      document.getElementById('login-fields').innerHTML = '';
+      document.getElementById('login').className = '';
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      start();
+    });
+  }
+  if (step.type !== 'form') { startLoginFlow('Sign-in was cancelled. Please try again.'); return null; }
+  AUTH.flowId = step.flow_id;
+  AUTH.fields = step.data_schema || [];
+  var userEl = document.getElementById('login-username');
+  var typedUser = userEl ? userEl.value : '';
+  var h = '';
+  for (var i = 0; i < AUTH.fields.length; i++) {
+    var f = AUTH.fields[i], id = 'login-' + esc(f.name);
+    h += '<label class="login-label" for="' + id + '">' + esc(LOGIN_LABELS[f.name] || f.name) + '</label>';
+    if (f.options) {
+      h += '<select class="login-input" id="' + id + '">';
+      for (var j = 0; j < f.options.length; j++) {
+        h += '<option value="' + esc(f.options[j][0]) + '">' + esc(f.options[j][1]) + '</option>';
+      }
+      h += '</select>';
+    } else {
+      h += '<input class="login-input" id="' + id + '" type="' +
+        (f.name === 'password' ? 'password' : f.name === 'code' ? 'tel' : 'text') +
+        '" autocapitalize="off" autocorrect="off" autocomplete="' +
+        (f.name === 'password' ? 'current-password' : f.name === 'username' ? 'username' : 'off') + '">';
+    }
+  }
+  document.getElementById('login-fields').innerHTML = h;
+  userEl = document.getElementById('login-username');
+  if (userEl) userEl.value = typedUser;
+  var code = step.errors && step.errors.base;
+  loginError(code ? (LOGIN_ERRORS[code] || 'Sign-in failed (' + code + ').') : msg);
+  return null;
+}
+
+document.getElementById('login-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  if (document.getElementById('login-btn').disabled) return;
+  if (!AUTH.flowId) { startLoginFlow(''); return; }
+  var data = {};
+  for (var i = 0; i < AUTH.fields.length; i++) {
+    data[AUTH.fields[i].name] = document.getElementById('login-' + AUTH.fields[i].name).value;
+  }
+  loginError('');
+  loginBusy(true);
+  loginPost('/auth/login_flow/' + AUTH.flowId, data).then(function(step) { return handleLoginStep(step, ''); }).catch(loginFailed);
+});
+
+// ─── HA API ──────────────────────────────────────────────────────────────────
+function fetchStates() {
+  if (CFG.useMock) return Promise.resolve(MOCK.slice());
+  return haFetch('/api/states', 'GET');
 }
 
 function callService(domain, svc, entityId) {
   if (CFG.useMock) return Promise.resolve([]);
-  return fetch(haUrl('/api/services/' + domain + '/' + svc), {
-    method: 'POST',
-    headers: haHeaders(),
-    body: JSON.stringify({ entity_id: entityId })
-  }).then(function(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  });
+  return haFetch('/api/services/' + domain + '/' + svc, 'POST', { entity_id: entityId });
 }
 
 function callServiceData(domain, svc, data) {
   if (CFG.useMock) return Promise.resolve([]);
-  return fetch(haUrl('/api/services/' + domain + '/' + svc), {
-    method: 'POST',
-    headers: haHeaders(),
-    body: JSON.stringify(data || {})
-  }).then(function(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  });
+  return haFetch('/api/services/' + domain + '/' + svc, 'POST', data || {});
 }
 
 // ─── POLL LOOP ────────────────────────────────────────────────────────────────
@@ -582,6 +798,7 @@ function poll() {
     render();
     schedulePoll();
   }).catch(function(err) {
+    if (err && err.needLogin) return;   // polling resumes after sign-in
     S.errorCount++;
     if (S.errorCount >= 2) {
       setConn('error');
@@ -685,13 +902,8 @@ function relTime(ts) {
   return Math.floor(diff / 86400) + 'd ago';
 }
 
+// Fallback for the demo config / integration < 0.2.0, which don't publish room.scenes.
 function sceneMatchesRoom(sceneObj, room) {
-  if (room.scenes) {
-    for (var i = 0; i < room.scenes.length; i++) {
-      if (room.scenes[i] === sceneObj.entity_id) return true;
-    }
-    return false;
-  }
   var prefix = room.scenePrefix || room.name;
   var name   = (sceneObj.attributes && sceneObj.attributes.friendly_name) || sceneObj.entity_id;
   var words  = prefix.split(/\s+/);
@@ -702,12 +914,34 @@ function sceneMatchesRoom(sceneObj, room) {
   return false;
 }
 
-function buildSceneTileHTML(sceneObj, room) {
+// Scenes of a room: the integration's area-based list (already ordered) when present.
+function scenesForRoom(room) {
+  var out = [];
+  if (room.scenes) {
+    for (var i = 0; i < room.scenes.length; i++) {
+      if (S.states[room.scenes[i]]) out.push(S.states[room.scenes[i]]);
+    }
+    return out;
+  }
+  for (var eid in S.states) {
+    if (Object.prototype.hasOwnProperty.call(S.states, eid) &&
+        eid.indexOf('scene.') === 0 &&
+        sceneMatchesRoom(S.states[eid], room)) {
+      out.push(S.states[eid]);
+    }
+  }
+  return out;
+}
+
+function buildSceneChipHTML(sceneObj, room) {
+  var id = sceneObj.entity_id;
   var label = friendlyName(sceneObj, room.scenePrefix || room.name);
-  return '<div class="tile tile--scene" data-scene="' + sceneObj.entity_id + '">' +
+  // friendlyName's "nothing left after stripping" label only makes sense for light groups
+  if (label === 'All Lights') label = friendlyName(sceneObj);
+  var failed = S.sceneFailed[id];
+  return '<div class="scene-chip' + (failed ? ' scene-chip--failed' : '') + '" data-scene="' + id + '">' +
     svgTile('scene') +
-    '<div><div class="tile__name">' + label + '</div>' +
-    '<div class="tile__status">Activate</div></div></div>';
+    '<span>' + label + (failed ? ' · failed' : '') + '</span></div>';
 }
 
 // ─── GLANCE STRIP (F5) ────────────────────────────────────────────────────────
@@ -737,14 +971,17 @@ function renderGlance() {
   var heatObj  = S.states['binary_sensor.solar_heater_running'];
   var tankTemp = (tankObj && tankObj.state !== 'unavailable') ? parseFloat(tankObj.state) : null;
   var solarMain = (tankTemp !== null && !isNaN(tankTemp)) ? tankTemp.toFixed(1) + '°C' : 'n/a';
-  var solarSub  = 'Circulator ' + (circObj ? (circObj.state === 'on' ? 'on' : 'off') : '–') +
-                  ' · Heater ' + (heatObj ? (heatObj.state === 'on' ? 'on' : 'off') : '–');
+  var solarBits = [];
+  if (circObj) solarBits.push('Circulator ' + (circObj.state === 'on' ? 'on' : 'off'));
+  if (heatObj) solarBits.push('Heater ' + (heatObj.state === 'on' ? 'on' : 'off'));
+  var solarSub = solarBits.join(' · ');
 
   // Irrigation tile — state/zone (main) + today's water (sub)
   var irrIds = ['sensor.irrigation_entry_daily', 'sensor.irrigation_balcony_daily', 'sensor.irrigation_patio_daily'];
-  var totalL = 0, hasIrr = false;
+  var totalL = 0, hasIrr = false, irrExists = false;
   for (var i = 0; i < irrIds.length; i++) {
     var irrObj = S.states[irrIds[i]];
+    if (irrObj) irrExists = true;
     if (irrObj && irrObj.state !== 'unavailable') {
       var lv = parseFloat(irrObj.state);
       if (!isNaN(lv)) { totalL += lv; hasIrr = true; }
@@ -762,10 +999,13 @@ function renderGlance() {
   }
   var irrSub = hasIrr ? (totalL.toFixed(1) + ' L today') : '';
 
-  el.innerHTML =
-    buildGlanceTileHTML('⚡', 'Energy',     energyMain, energySub) +
-    buildGlanceTileHTML('☀️', 'Solar', solarMain,  solarSub)  +
-    buildGlanceTileHTML('💧', 'Irrigation', irrMain, irrSub);
+  // Only show tiles whose entities exist on this install
+  var h = '';
+  if (powerObj || energyObj)          h += buildGlanceTileHTML('⚡', 'Energy', energyMain, energySub);
+  if (tankObj || circObj || heatObj)  h += buildGlanceTileHTML('☀️', 'Solar', solarMain, solarSub);
+  if (irrSelObj || irrExists)         h += buildGlanceTileHTML('💧', 'Irrigation', irrMain, irrSub);
+  el.innerHTML = h;
+  el.style.display = h ? '' : 'none';
 }
 
 // ─── RENDERING ───────────────────────────────────────────────────────────────
@@ -846,7 +1086,10 @@ function applyDynamicConfig() {
     for (var j = 0; j < r.entities.length; j++) {
       if (r.entities[j].domain !== 'scene') eids.push(r.entities[j].entity_id);
     }
-    if (eids.length > 0) rooms.push({ id: r.id, name: r.name, icon: iconForRoomName(r.name), entities: eids });
+    var hasScenes = !!(r.scenes && r.scenes.length > 0);
+    if (eids.length > 0 || hasScenes) {
+      rooms.push({ id: r.id, name: r.name, icon: iconForRoomName(r.name), entities: eids, scenes: r.scenes });
+    }
   }
   if (rooms.length > 0) CFG.rooms = rooms;
   if (wp.attributes.favorites) CFG.favorites = wp.attributes.favorites.slice();
@@ -874,6 +1117,7 @@ function renderRooms() {
       }
     }
     var summary = activeCount > 0 ? activeCount + ' on' : 'All off';
+    if (r.entities.length === 0 && r.scenes) summary = r.scenes.length + (r.scenes.length === 1 ? ' scene' : ' scenes');
     var envLine = '';
     if (tempStr || humStr) {
       envLine = '<div class="room-card__env">' +
@@ -918,20 +1162,16 @@ function buildRoomContentHTML(room) {
     for (var s = 0; s < sensors.length; s++) h += buildSensorChipHTML(sensors[s], room.name);
     h += '</div>';
   }
-  h += '<div class="tile-grid">';
-  for (var t = 0; t < devices.length; t++) h += buildTileHTML(devices[t], room.name);
-  h += '</div>';
-  var scenes = [];
-  for (var eid in S.states) {
-    if (Object.prototype.hasOwnProperty.call(S.states, eid) &&
-        eid.indexOf('scene.') === 0 &&
-        sceneMatchesRoom(S.states[eid], room)) {
-      scenes.push(S.states[eid]);
-    }
-  }
+  var scenes = scenesForRoom(room);
   if (scenes.length > 0) {
-    h += '<div class="section-heading">Scenes</div><div class="tile-grid">';
-    for (var k = 0; k < scenes.length; k++) h += buildSceneTileHTML(scenes[k], room);
+    h += '<div class="section-heading">Scenes</div><div class="scene-bar">';
+    for (var k = 0; k < scenes.length; k++) h += buildSceneChipHTML(scenes[k], room);
+    h += '</div>';
+  }
+  if (devices.length > 0) {
+    if (scenes.length > 0) h += '<div class="section-heading">Devices</div>';
+    h += '<div class="tile-grid">';
+    for (var t = 0; t < devices.length; t++) h += buildTileHTML(devices[t], room.name);
     h += '</div>';
   }
   return h;
@@ -956,6 +1196,7 @@ function getAlerts() {
 function renderAlertsBadge() {
   var badge = document.getElementById('bell-badge');
   if (!badge) return;
+  document.getElementById('bell-btn').style.display = S.states['sensor.ops_alerts'] ? '' : 'none';
   var count = getAlerts().length;
   badge.textContent = count > 9 ? '9+' : String(count);
   badge.className = count > 0 ? 'badge--show' : '';
@@ -1083,14 +1324,7 @@ document.getElementById('light-overlay').addEventListener('click', function(e) {
 });
 function postState(entityId, state, attributes) {
   if (CFG.useMock) return Promise.resolve({});
-  return fetch(haUrl('/api/states/' + entityId), {
-    method: 'POST',
-    headers: haHeaders(),
-    body: JSON.stringify({ state: String(state), attributes: attributes || {} })
-  }).then(function(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  });
+  return haFetch('/api/states/' + entityId, 'POST', { state: String(state), attributes: attributes || {} });
 }
 
 function alertsTopState(alerts) {
@@ -1224,14 +1458,19 @@ function tap(entityId) {
   resetIdle();
 }
 
-function activateScene(sceneId, tileEl) {
-  if (tileEl) {
-    tileEl.className = tileEl.className + ' tile--flash';
+function activateScene(sceneId, chipEl) {
+  if (chipEl) {
+    chipEl.className = chipEl.className + ' scene-chip--flash';
     setTimeout(function() {
-      tileEl.className = tileEl.className.replace(/\s*tile--flash/g, '');
+      chipEl.className = chipEl.className.replace(/\s*scene-chip--flash/g, '');
     }, 350);
   }
-  callService('scene', 'turn_on', sceneId).catch(function() {});
+  callService('scene', 'turn_on', sceneId).catch(function() {
+    // Kept in state so the message survives the poll re-render
+    S.sceneFailed[sceneId] = true;
+    render();
+    setTimeout(function() { delete S.sceneFailed[sceneId]; render(); }, 4000);
+  });
   resetIdle();
 }
 
@@ -1345,7 +1584,10 @@ document.getElementById('alerts-list').addEventListener('click', function(e) {
 function init() {
   showOverview(false);   // position screens immediately (no animation)
   tickClock();
+  start();
+}
 
+function start() {
   fetchStates().then(function(list) {
     var map = {};
     for (var i = 0; i < list.length; i++) map[list[i].entity_id] = list[i];
@@ -1353,13 +1595,15 @@ function init() {
     applyDynamicConfig();
     S.lastPoll = Date.now();
     setConn('ok');
+    setErr('');
     render();
     EL.loading.style.display = 'none';
     schedulePoll();
   }).catch(function(err) {
     EL.loading.style.display = 'none';
+    if (err && err.needLogin) return;
     setConn('error');
-    setErr('Cannot reach Home Assistant. Check haBase and token. ' + (err && err.message ? err.message : ''));
+    setErr('Cannot reach Home Assistant. ' + (err && err.message ? err.message : ''));
     schedulePoll();
   });
 }

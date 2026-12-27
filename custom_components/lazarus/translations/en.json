@@ -26,7 +26,7 @@
       },
       "entities": {
         "title": "Include / exclude + favourites",
-        "description": "Mode: {mode}. In 'exclude' mode the listed entities are removed from the chosen categories; in 'include' mode only the listed entities are shown. Favourites are pinned to the panel's top strip.\n\n📱 Open this panel on the iPad at:\n{url}",
+        "description": "Mode: {mode}. In 'exclude' mode the listed entities are removed from the chosen categories; in 'include' mode only the listed entities are shown. Favourites are pinned to the panel's top strip (devices only, not scenes).\n\n📱 Open this panel on the iPad at:\n{url}",
         "data": {
           "entities": "Entities to include/exclude",
           "favorites": "Favourites"

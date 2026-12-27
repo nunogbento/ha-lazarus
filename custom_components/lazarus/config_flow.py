@@ -27,6 +27,7 @@ from .const import (
     CONF_MODE,
     DEFAULT_IDLE_RETURN,
     DOMAIN,
+    SCENE_DOMAIN,
     SUPPORTED_DOMAINS,
     is_renderable,
 )
@@ -36,6 +37,7 @@ class LazarusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Single-instance config flow; all real configuration lives in the options flow."""
 
     VERSION = 1
+    MINOR_VERSION = 2  # 2: scenes became a selectable category
 
     async def async_step_user(self, user_input=None):
         # Multiple panels allowed — one config entry per iPad, each with its own filter + favourites.
@@ -85,7 +87,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
             {
                 vol.Required(
                     CONF_DOMAINS,
-                    default=opts.get(CONF_DOMAINS, ["light", "switch", "sensor"]),
+                    default=opts.get(CONF_DOMAINS, ["light", "switch", "sensor", SCENE_DOMAIN]),
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=SUPPORTED_DOMAINS,
@@ -148,6 +150,8 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
                 continue
             candidates.append(eid)
         candidates.sort()
+        # The Favourites strip renders devices only, so scenes are not offered there.
+        fav_candidates = [e for e in candidates if not e.startswith(SCENE_DOMAIN + ".")]
 
         schema = vol.Schema(
             {
@@ -159,7 +163,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_FAVORITES, default=opts.get(CONF_FAVORITES, [])
                 ): EntitySelector(
-                    EntitySelectorConfig(include_entities=candidates, multiple=True)
+                    EntitySelectorConfig(include_entities=fav_candidates, multiple=True)
                 ),
             }
         )

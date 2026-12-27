@@ -28,11 +28,13 @@ panel what to show.
   10.3 compatible
 - **Multi-panel** support: add the integration once per iPad; each entry is named (e.g. *Kitchen*,
   *Bedroom*) and gets its own `sensor.lazarus_kitchen`, `sensor.lazarus_bedroom`, …
-- **Configurable categories** from the HA UI: light, switch, fan, input_boolean, sensor
+- **Configurable categories** from the HA UI: light, switch, fan, input_boolean, sensor, scene
 - **Include / exclude** filter: show only a specific list, or show everything except a list
 - **Idle behaviour** configurable from the UI: *Return to home after N seconds* (0 = stay in the selected room)
 - **Favourites** strip: entities pinned to the panel's top strip
 - **Rooms = HA Areas**: the panel mirrors your HA area assignments automatically
+- **Scenes per room**: each room lists the scenes assigned to its HA area above its devices, with your own
+  HA scenes first, then integration-provided ones (e.g. Hue)
 
 ## Install
 
@@ -55,7 +57,22 @@ then restart Home Assistant.
      pin in the Favourites strip.
 4. Open the displayed URL on your iPad (e.g. `http://<ha-ip>/lazarus/panel.html?panel=kitchen`).
 
+5. **Sign in** on the iPad with a Home Assistant account. This is needed once per device.
+
 The config page shows each panel's exact URL so you can bookmark it directly on the iPad.
+
+## Signing in
+
+The panel uses Home Assistant's own login, including two-factor codes. The device then stays signed in, also
+across Lazarus updates.
+
+- **Use a separate, non-admin user for each panel**, so you can revoke one without affecting the others.
+  To sign a panel out, remove its refresh token in that user's profile (*Security* tab), or disable the user.
+- The sign-in is stored on the device in the browser's `localStorage`. An icon added to the home screen has its
+  own storage, separate from Safari, so sign in from the icon if that is how you open the panel. In private
+  browsing the sign-in is lost on reload.
+- **Upgrading from 0.1.x:** if you pasted a long-lived token into `panel.html`, delete that token in your HA
+  profile. That file is served without authentication, so treat the token as exposed.
 
 ## Multi-panel setup
 
@@ -70,6 +87,13 @@ single-panel setup needs no URL change.
   nothing else yet; everything else (binary sensors, power/energy, motion, batteries) is excluded by
   construction to keep the picker short. To add more sensor types, extend `SENSOR_DEVICE_CLASSES` in
   `custom_components/lazarus/const.py`.
+- **Scenes follow the HA area**, not the name. A scene with no area shows up under *Other*. Scenes written
+  in `scenes.yaml` need an `id:` before HA lets you assign an area. Upgrading from 0.1.x switches the
+  `scene` category on for existing panels; untick it, or exclude single scenes, to hide them.
+- The page itself is served without authentication and contains no secrets; all data comes from the HA API after
+  sign-in.
+- The strip at the top of the home screen (energy, solar, irrigation) and the alerts bell appear only when the
+  entities they read exist. They are not configurable yet.
 - The static path is registered once per HA instance (guarded by `lazarus_static_registered` in
   `hass.data`) and is not unregistered on entry unload — HA does not support removing static paths at
   runtime.

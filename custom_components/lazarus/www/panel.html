@@ -962,6 +962,12 @@ function renderGlance() {
   var energyObj  = S.states['sensor.pzem_energy_daily'];
   var powerVal   = (powerObj  && powerObj.state  !== 'unavailable') ? parseFloat(powerObj.state)  : null;
   var energyVal  = (energyObj && energyObj.state !== 'unavailable') ? parseFloat(energyObj.state) : null;
+  // Meters may report in W/kW and Wh/kWh/MWh: normalise to the units shown
+  var pUnit = (powerObj  && powerObj.attributes  && powerObj.attributes.unit_of_measurement)  || 'W';
+  var eUnit = (energyObj && energyObj.attributes && energyObj.attributes.unit_of_measurement) || 'kWh';
+  if (powerVal  !== null && pUnit === 'kW')  powerVal  *= 1000;
+  if (energyVal !== null && eUnit === 'Wh')  energyVal /= 1000;
+  if (energyVal !== null && eUnit === 'MWh') energyVal *= 1000;
   var energyMain = (powerVal  !== null && !isNaN(powerVal))  ? Math.round(powerVal)  + ' W'   : 'n/a';
   var energySub  = (energyVal !== null && !isNaN(energyVal)) ? energyVal.toFixed(1)  + ' kWh today' : '';
 

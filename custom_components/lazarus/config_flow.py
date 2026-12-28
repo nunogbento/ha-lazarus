@@ -30,9 +30,13 @@ from .const import (
     CONF_FAVORITES,
     CONF_IDLE_RETURN,
     CONF_MODE,
+    CONF_STRIP_ACTIONS,
+    CONF_STRIP_BUILTIN,
+    CONF_STRIP_SENSORS,
     DEFAULT_IDLE_RETURN,
     DOMAIN,
     SCENE_DOMAIN,
+    STRIP_BUILTIN,
     SUPPORTED_DOMAINS,
     is_renderable,
 )
@@ -63,7 +67,8 @@ class LazarusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class LazarusOptionsFlow(config_entries.OptionsFlow):
-    """Step 1: categories + mode. Step 2: include/exclude list + favourites. Step 3: assistant."""
+    """Step 1: categories + mode. Step 2: include/exclude list + favourites. Step 3: home strip.
+    Step 4: assistant."""
 
     def __init__(self) -> None:
         self._domains: list[str] = []
@@ -71,6 +76,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
         self._idle: int = DEFAULT_IDLE_RETURN
         self._entities: list[str] = []
         self._favorites: list[str] = []
+        self._strip: dict[str, list[str]] = {}
 
     def _panel_url(self) -> str:
         """The URL to open this panel on its iPad (…/lazarus/panel.html?panel=<slug>)."""
@@ -133,7 +139,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             self._entities = user_input.get(CONF_ENTITIES, [])
             self._favorites = user_input.get(CONF_FAVORITES, [])
-            return await self.async_step_assist()
+            return await self.async_step_strip()
 
         # Limit the picker to the entities the panel would actually show: selected domains, minus
         # diagnostic/config + hidden (batteries, versions, signal, …). No point excluding what's
@@ -173,6 +179,40 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
             description_placeholders={"mode": self._mode, "url": self._panel_url()},
         )
 
+    async def async_step_strip(self, user_input=None):
+        opts = self.config_entry.options
+        if user_input is not None:
+            self._strip = {
+                key: user_input.get(key, [])
+                for key in (CONF_STRIP_BUILTIN, CONF_STRIP_SENSORS, CONF_STRIP_ACTIONS)
+            }
+            return await self.async_step_assist()
+
+        def entities(key, domains):
+            return {
+                vol.Optional(
+                    key, description={"suggested_value": opts.get(key, [])}
+                ): EntitySelector(EntitySelectorConfig(domain=domains, multiple=True))
+            }
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_STRIP_BUILTIN, default=opts.get(CONF_STRIP_BUILTIN, STRIP_BUILTIN)
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=STRIP_BUILTIN,
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="strip_builtin",
+                    )
+                ),
+                **entities(CONF_STRIP_SENSORS, ["sensor", "binary_sensor"]),
+                **entities(CONF_STRIP_ACTIONS, ["script", SCENE_DOMAIN, "automation"]),
+            }
+        )
+        return self.async_show_form(step_id="strip", data_schema=schema)
+
     async def async_step_assist(self, user_input=None):
         opts = self.config_entry.options
         if user_input is not None:
@@ -182,6 +222,7 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
                 CONF_IDLE_RETURN: self._idle,
                 CONF_ENTITIES: self._entities,
                 CONF_FAVORITES: self._favorites,
+                **self._strip,
             }
             for key in (CONF_ASSIST_AGENT, CONF_ASSIST_TTS, CONF_ASSIST_PHRASES):
                 if user_input.get(key):

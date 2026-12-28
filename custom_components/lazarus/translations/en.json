@@ -32,6 +32,19 @@
           "favorites": "Favourites"
         }
       },
+      "strip": {
+        "title": "Home strip",
+        "description": "The tiles along the top of the home screen. Sensors and actions appear in the order you add them.",
+        "data": {
+          "strip_builtin": "Built-in tiles",
+          "strip_sensors": "Sensors",
+          "strip_actions": "Action buttons"
+        },
+        "data_description": {
+          "strip_builtin": "Each one appears only if its sensors exist in this Home Assistant.",
+          "strip_actions": "Anyone who can touch the panel can run these, after a second tap to confirm. Scripts run without extra input, and automations only if their conditions are met."
+        }
+      },
       "assist": {
         "title": "Assistant",
         "description": "Optional. Adds an \"Ask\" button that sends typed or dictated questions to a Home Assistant conversation agent. Anyone who can touch the panel can use it, so check which entities are exposed to Assist.",
@@ -53,6 +66,13 @@
       "options": {
         "exclude": "All in categories, except a list (exclude)",
         "include": "Only a specific list (include)"
+      }
+    },
+    "strip_builtin": {
+      "options": {
+        "energy": "Energy",
+        "solar": "Solar",
+        "irrigation": "Irrigation"
       }
     }
   }

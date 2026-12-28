@@ -20,8 +20,12 @@ from .const import (
     CONF_FAVORITES,
     CONF_IDLE_RETURN,
     CONF_MODE,
+    CONF_STRIP_ACTIONS,
+    CONF_STRIP_BUILTIN,
+    CONF_STRIP_SENSORS,
     DEFAULT_IDLE_RETURN,
     SCENE_DOMAIN,
+    STRIP_BUILTIN,
     SUPPORTED_DOMAINS,
     is_renderable,
 )
@@ -139,6 +143,11 @@ class LazarusSensor(SensorEntity):
             "idle_return_sec": idle_return,
             "filter_mode": mode,
             "domains": domains,
+            "strip": {
+                "builtin": list(opts.get(CONF_STRIP_BUILTIN, STRIP_BUILTIN)),
+                "sensors": list(opts.get(CONF_STRIP_SENSORS, [])),
+                "actions": list(opts.get(CONF_STRIP_ACTIONS, [])),
+            },
         }
         if agent := opts.get(CONF_ASSIST_AGENT):
             self._attr_extra_state_attributes["assist"] = {

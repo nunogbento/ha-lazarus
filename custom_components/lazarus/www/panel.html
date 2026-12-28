@@ -355,9 +355,19 @@
       cursor: default;
     }
     .glance-tile:last-child { margin-right: 0; }
+    .glance-strip + .glance-strip { padding-top: 6px; }
+    .glance-tile__label, .glance-tile__main, .glance-tile__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .glance-tile--gap { visibility: hidden; }
+    .glance-tile--action { cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+    .glance-tile.glance-tile--confirm { background: var(--on-light); color: #1c1c1e; }
+    .glance-tile.glance-tile--ok      { background: rgba(48,209,88,0.25); }
+    .glance-tile.glance-tile--failed  { background: rgba(255,69,58,0.25); }
+    .glance-tile--off { opacity: 0.45; }
     .glance-tile__label { font-size: 11px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
     .glance-tile__main  { font-size: 20px; font-weight: 700; margin-top: 6px; line-height: 1.1; }
     .glance-tile__sub   { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+    .glance-tile--action .glance-tile__main { font-size: 16px; margin-top: 0; line-height: 1.3; }
+    .glance-tile--confirm .glance-tile__sub { color: #1c1c1e; font-weight: 600; }
     /* -- Light detail sheet (F3) -- */
     #light-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 60; }
     #light-overlay.overlay--show { display: block; }
@@ -414,7 +424,7 @@
       <div id="clock" class="header__sub"></div>
     </div>
     <div id="ov-err" class="err-banner"></div>
-    <div id="glance-strip" class="glance-strip"></div>
+    <div id="glance-strip"></div>
     <div id="fav-heading" class="section-heading">Favourites</div>
     <div id="fav-grid"  class="tile-grid"></div>
     <div id="rooms-heading" class="section-heading">Rooms</div>
@@ -574,6 +584,9 @@ var S = {
   states:       {},   // entity_id -> state object
   pending:      {},   // optimistic overrides
   sceneFailed:  {},   // scene ids whose last activation just failed
+  strip:        null, // home strip config from the panel sensor (null = built-in tiles only)
+  action:       { id: null, phase: '', at: 0, timer: null },  // the strip button being used
+  glanceHTML:   null,
   lastPoll:     0,
   errorCount:   0,
   currentRoom:  null,
@@ -879,15 +892,16 @@ function checkStale() {
 }
 
 // ─── CLOCK ───────────────────────────────────────────────────────────────────
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function clockTime(d) {
+  var h = d.getHours();
+  return (h % 12 || 12) + ':' + ('0' + d.getMinutes()).slice(-2) + (h >= 12 ? ' PM' : ' AM');
+}
 function tickClock() {
   var now = new Date();
-  var h = now.getHours(), m = now.getMinutes();
-  var ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
   var days   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  EL.clock.textContent = h + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm +
-    '  ·  ' + days[now.getDay()] + ', ' + months[now.getMonth()] + ' ' + now.getDate();
+  EL.clock.textContent = clockTime(now) +
+    '  ·  ' + days[now.getDay()] + ', ' + MONTHS[now.getMonth()] + ' ' + now.getDate();
   checkStale();
   var secs = now.getSeconds();
   setTimeout(tickClock, (60 - secs) * 1000);
@@ -990,9 +1004,83 @@ function buildSceneChipHTML(sceneObj, room) {
 }
 
 // ─── GLANCE STRIP (F5) ────────────────────────────────────────────────────────
+var STRIP_PER_ROW = 3;
+var ACTION_CONFIRM_MS = 4000;
+var BINARY_WORDS = {   // device_class -> [on, off]
+  door: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], window: ['Open', 'Closed'], opening: ['Open', 'Closed'],
+  lock: ['Unlocked', 'Locked'], moisture: ['Wet', 'Dry'], motion: ['Motion', 'Clear'], occupancy: ['Occupied', 'Clear'],
+  presence: ['Home', 'Away'], smoke: ['Smoke', 'Clear'], gas: ['Gas', 'Clear'], carbon_monoxide: ['CO', 'Clear'],
+  problem: ['Problem', 'OK'], safety: ['Unsafe', 'Safe'], tamper: ['Tampered', 'OK'], battery: ['Low', 'OK'],
+  connectivity: ['Connected', 'Offline'], running: ['Running', 'Stopped'], heat: ['Hot', 'Normal'], cold: ['Cold', 'Normal']
+};
+
+function stripState(obj) {
+  if (obj.state === 'unavailable' || obj.state === 'unknown') return 'n/a';
+  var cls = (obj.attributes || {}).device_class;
+  if (domain(obj.entity_id) === 'binary_sensor' && BINARY_WORDS[cls]) return BINARY_WORDS[cls][obj.state === 'on' ? 0 : 1];
+  if (cls === 'timestamp') {
+    var t = new Date(obj.state);
+    if (!isNaN(t.getTime())) {
+      var today = t.toDateString() === new Date().toDateString();
+      return (today ? '' : t.getDate() + ' ' + MONTHS[t.getMonth()] + ' ') + clockTime(t);
+    }
+  }
+  return displayState(obj);
+}
+
+function buildActionTileHTML(id) {
+  var obj = S.states[id];
+  var phase = S.action.id === id ? S.action.phase : '';
+  var kind = domain(id);
+  var off = obj.state === 'unavailable';
+  var sub = phase === 'confirm' ? 'Tap again' :
+            phase === 'sending' ? 'Sending…' :
+            phase === 'ok'      ? (kind === 'automation' ? 'Triggered' : 'Started') :
+            phase === 'failed'  ? 'Failed' :
+            off                 ? 'Unavailable' :
+            kind === 'script' && obj.state === 'on' ? 'Running' :
+            kind.charAt(0).toUpperCase() + kind.slice(1);
+  return '<div class="glance-tile glance-tile--action' + (phase ? ' glance-tile--' + phase : off ? ' glance-tile--off' : '') +
+    '" data-action="' + esc(id) + '"><div class="glance-tile__main">' + esc(friendlyName(obj)) + '</div>' +
+    '<div class="glance-tile__sub">' + sub + '</div></div>';
+}
+
+function stripRowsHTML(tiles) {
+  var h = '';
+  for (var i = 0; i < tiles.length; i += STRIP_PER_ROW) {
+    var row = tiles.slice(i, i + STRIP_PER_ROW);
+    // Wrapped rows keep the column width; a single short row stretches
+    while (tiles.length > STRIP_PER_ROW && row.length < STRIP_PER_ROW) row.push('<div class="glance-tile glance-tile--gap"></div>');
+    h += '<div class="glance-strip">' + row.join('') + '</div>';
+  }
+  return h;
+}
+
+function setAction(id, phase, ms) {
+  if (S.action.timer) clearTimeout(S.action.timer);
+  S.action = { id: id, phase: phase, at: Date.now(), timer: ms ? setTimeout(function() { setAction(null, '', 0); }, ms) : null };
+  renderGlance();
+}
+
+function tapAction(id) {
+  var obj = S.states[id];
+  if (!obj || obj.state === 'unavailable' || S.action.phase === 'sending') return;
+  if (S.action.id !== id || S.action.phase !== 'confirm') { setAction(id, 'confirm', ACTION_CONFIRM_MS); return; }
+  if (Date.now() - S.action.at < 350) return;   // a double tap is not a confirmation
+  var kind = domain(id);
+  var data = { entity_id: id };
+  if (kind === 'automation') data.skip_condition = false;   // HA ignores the conditions by default
+  setAction(id, 'sending', 0);
+  callServiceData(kind, kind === 'automation' ? 'trigger' : 'turn_on', data).then(function() {
+    setAction(id, 'ok', 2500);
+  }).catch(function() {
+    setAction(id, 'failed', 4000);
+  });
+}
+
 function buildGlanceTileHTML(icon, label, main, sub) {
   return '<div class="glance-tile">' +
-    '<div class="glance-tile__label">' + icon + ' ' + label + '</div>' +
+    '<div class="glance-tile__label">' + (icon ? icon + ' ' : '') + label + '</div>' +
     '<div class="glance-tile__main">'  + main  + '</div>' +
     (sub ? '<div class="glance-tile__sub">' + sub + '</div>' : '') +
     '</div>';
@@ -1051,10 +1139,28 @@ function renderGlance() {
   var irrSub = hasIrr ? (totalL.toFixed(1) + ' L today') : '';
 
   // Only show tiles whose entities exist on this install
-  var h = '';
-  if (powerObj || energyObj)          h += buildGlanceTileHTML('⚡', 'Energy', energyMain, energySub);
-  if (tankObj || circObj || heatObj)  h += buildGlanceTileHTML('☀️', 'Solar', solarMain, solarSub);
-  if (irrSelObj || irrExists)         h += buildGlanceTileHTML('💧', 'Irrigation', irrMain, irrSub);
+  var cfg = S.strip || {};
+  var want = cfg.builtin || ['energy', 'solar', 'irrigation'];
+  var tiles = [], actions = [], j, obj;
+  if (want.indexOf('energy') !== -1 && (powerObj || energyObj)) {
+    tiles.push(buildGlanceTileHTML('⚡', 'Energy', energyMain, energySub));
+  }
+  if (want.indexOf('solar') !== -1 && (tankObj || circObj || heatObj)) {
+    tiles.push(buildGlanceTileHTML('☀️', 'Solar', solarMain, solarSub));
+  }
+  if (want.indexOf('irrigation') !== -1 && (irrSelObj || irrExists)) {
+    tiles.push(buildGlanceTileHTML('💧', 'Irrigation', irrMain, irrSub));
+  }
+  for (j = 0; cfg.sensors && j < cfg.sensors.length; j++) {
+    obj = S.states[cfg.sensors[j]];
+    if (obj) tiles.push(buildGlanceTileHTML('', esc(friendlyName(obj)), esc(stripState(obj)), ''));
+  }
+  for (j = 0; cfg.actions && j < cfg.actions.length; j++) {
+    if (S.states[cfg.actions[j]]) actions.push(buildActionTileHTML(cfg.actions[j]));
+  }
+  var h = stripRowsHTML(tiles) + stripRowsHTML(actions);
+  if (h === S.glanceHTML) return;   // unchanged: don't swap a button out from under a finger
+  S.glanceHTML = h;
   el.innerHTML = h;
   el.style.display = h ? '' : 'none';
 }
@@ -1143,6 +1249,7 @@ function applyDynamicConfig() {
     }
   }
   if (rooms.length > 0) CFG.rooms = rooms;
+  S.strip = wp.attributes.strip || null;
   if (wp.attributes.favorites) CFG.favorites = wp.attributes.favorites.slice();
   if (typeof wp.attributes.idle_return_sec === 'number') CFG.idleReturnSec = wp.attributes.idle_return_sec;
 }
@@ -1847,6 +1954,13 @@ wireTileGrid(EL.favGrid);
 wireTileGrid(EL.rmGrid);
 wireTileGrid(EL.singleRoom);
 
+document.getElementById('glance-strip').addEventListener('click', function(e) {
+  var t = e.target;
+  while (t && t !== this) {
+    if (t.getAttribute('data-action')) { tapAction(t.getAttribute('data-action')); return; }
+    t = t.parentNode;
+  }
+});
 document.getElementById('bell-btn').addEventListener('click', openAlerts);
 document.getElementById('alerts-overlay').addEventListener('click', function(e) {
   if (e.target === this) closeAlerts();

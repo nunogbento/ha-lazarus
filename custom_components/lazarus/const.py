@@ -8,6 +8,10 @@ CONF_ENTITIES = "entities"       # the include/exclude list
 CONF_FAVORITES = "favorites"     # entities pinned to the panel's Favourites strip
 CONF_IDLE_RETURN = "idle_return_sec"  # secs of no-touch before the panel returns to home (0 = never)
 DEFAULT_IDLE_RETURN = 0
+CONF_STRIP_BUILTIN = "strip_builtin"    # which STRIP_BUILTIN tiles may show (unset = all)
+CONF_STRIP_SENSORS = "strip_sensors"    # sensor.*/binary_sensor.* shown as home strip tiles
+CONF_STRIP_ACTIONS = "strip_actions"    # script.*/scene.*/automation.* shown as buttons
+STRIP_BUILTIN = ["energy", "solar", "irrigation"]
 CONF_ASSIST_AGENT = "assist_agent"      # conversation.* entity behind the "Ask" button (unset = no button)
 CONF_ASSIST_TTS = "assist_tts"          # tts.* entity that speaks the replies (unset = tts.piper if present)
 CONF_ASSIST_PHRASES = "assist_phrases"  # one-tap questions (empty = the panel's defaults)

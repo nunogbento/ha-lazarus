@@ -56,11 +56,13 @@ class LazarusSensor(SensorEntity):
             return "_other"
         if ent.area_id:
             return ent.area_id
-        if ent.device_id:
-            dev = devs.async_get(ent.device_id)
-            if dev and dev.area_id:
-                return dev.area_id
-        return "_other"
+        dev = devs.async_get(ent.device_id) if ent.device_id else None
+        if dev and not dev.area_id:
+            # HA 2026.9+ splits multi-channel devices into child devices, which inherit the
+            # parent's area. Not dr.async_get_effective_area_id: older HA doesn't have it.
+            parent_id = getattr(dev, "parent_device_id", None)
+            dev = devs.async_get(parent_id) if parent_id else None
+        return (dev.area_id if dev else None) or "_other"
 
     async def async_update(self) -> None:
         opts = self._entry.options

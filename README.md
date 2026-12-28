@@ -35,6 +35,9 @@ panel what to show.
 - **Rooms = HA Areas**: the panel mirrors your HA area assignments automatically
 - **Scenes per room**: each room lists the scenes assigned to its HA area above its devices, with your own
   HA scenes first, then integration-provided ones (e.g. Hue)
+- **Home strip**: tiles for the sensors you choose, plus buttons for scripts, scenes and automations
+- **Ask your assistant**: an optional *Ask* button for typed or dictated questions to any Home Assistant
+  conversation agent, with spoken replies
 
 ## Install
 
@@ -55,6 +58,8 @@ then restart Home Assistant.
      iPad's home screen.
    - **Step 2 — Entities & Favourites**: optionally pick the include/exclude list and the entities to
      pin in the Favourites strip.
+   - **Step 3 — Home strip**: choose the built-in tiles, sensors and action buttons at the top of the home screen.
+   - **Step 4 — Assistant**: optionally pick a conversation agent, a voice and one-tap questions.
 4. Open the displayed URL on your iPad (e.g. `http://<ha-ip>/lazarus/panel.html?panel=kitchen`).
 
 5. **Sign in** on the iPad with a Home Assistant account. This is needed once per device.
@@ -74,6 +79,28 @@ across Lazarus updates.
 - **Upgrading from 0.1.x:** if you pasted a long-lived token into `panel.html`, delete that token in your HA
   profile. That file is served without authentication, so treat the token as exposed.
 
+## Home strip
+
+- **Sensors** can be any `sensor` or `binary_sensor`. They appear in the order you add them, with their HA name.
+- **Action buttons** run a script, scene or automation. The first tap asks for confirmation and a second tap
+  within 4 seconds runs it. Anyone who can touch the panel can use them, so choose accordingly.
+- Scripts run without extra input. Automations run only if their conditions are met; HA doesn't report whether
+  they were, so the button says *Triggered* either way.
+- The **built-in tiles** (energy, solar, irrigation) and the alerts bell read fixed entity names from the
+  author's setup. They stay hidden if you don't have those entities.
+
+## Assistant
+
+Pick a conversation agent in step 4 and an **Ask** button appears on the home screen and in every room.
+
+- **iOS 10 gives web pages no microphone access**, so there is no wake word or push-to-talk. Tap the text box and
+  use the microphone key on the iPad's keyboard to dictate.
+- Replies are spoken through the text-to-speech entity you choose, or Piper if it is installed. If you hear
+  nothing, check the iPad's side switch: it can mute the panel.
+- The conversation closes and clears itself after 3 minutes without a touch.
+- The agent can do whatever your Assist setup allows. Check which entities are exposed under
+  *Settings → Voice assistants* before putting it on a wall.
+
 ## Multi-panel setup
 
 Add the integration **once per iPad**. Each entry has its own filter, favourites, and sensor. All
@@ -87,13 +114,12 @@ single-panel setup needs no URL change.
   nothing else yet; everything else (binary sensors, power/energy, motion, batteries) is excluded by
   construction to keep the picker short. To add more sensor types, extend `SENSOR_DEVICE_CLASSES` in
   `custom_components/lazarus/const.py`.
+- **Devices follow the HA area** of the entity, its device, or that device's parent.
 - **Scenes follow the HA area**, not the name. A scene with no area shows up under *Other*. Scenes written
   in `scenes.yaml` need an `id:` before HA lets you assign an area. Upgrading from 0.1.x switches the
   `scene` category on for existing panels; untick it, or exclude single scenes, to hide them.
 - The page itself is served without authentication and contains no secrets; all data comes from the HA API after
   sign-in.
-- The strip at the top of the home screen (energy, solar, irrigation) and the alerts bell appear only when the
-  entities they read exist. They are not configurable yet.
 - The static path is registered once per HA instance (guarded by `lazarus_static_registered` in
   `hass.data`) and is not unregistered on entry unload — HA does not support removing static paths at
   runtime.

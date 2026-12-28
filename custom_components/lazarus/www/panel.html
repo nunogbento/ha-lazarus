@@ -274,6 +274,31 @@
     }
     #bell-badge.badge--show { display: -webkit-box; display: flex; }
 
+    /* ── Assistant ── */
+    .ask-btn { display: none; -webkit-box-align: center; align-items: center; background: var(--blue); border: none; border-radius: 20px; color: #fff; font-size: 15px; font-weight: 600; padding: 9px 16px; margin-right: 12px; cursor: pointer; -webkit-appearance: none; -webkit-tap-highlight-color: transparent; }
+    .ask-btn--show { display: -webkit-box; display: flex; }
+    .ask-btn svg { width: 18px; height: 18px; margin-right: 7px; }
+    /* Input on top: the iOS 10 keyboard covers (or shoves around) anything fixed to the bottom. */
+    #ask-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 70; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #ask-overlay.overlay--show { display: block; }
+    .ask-inner { max-width: 760px; margin: 0 auto; padding: 28px 20px 40px; }
+    .ask-head  { display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center; margin-bottom: 16px; }
+    .ask-title { -webkit-box-flex: 1; flex: 1; font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+    .ask-tool  { background: var(--surface); border: none; border-radius: 12px; color: var(--text-1); font-size: 15px; font-weight: 600; height: 44px; padding: 0 16px; margin-left: 10px; cursor: pointer; -webkit-appearance: none; -webkit-tap-highlight-color: transparent; }
+    #ask-form  { display: -webkit-box; display: flex; }
+    #ask-input { display: block; -webkit-box-flex: 1; flex: 1; width: 100%; min-width: 0; height: 52px; padding: 0 16px; font-size: 18px; color: var(--text-1); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; -webkit-appearance: none; }
+    #ask-send  { height: 52px; padding: 0 22px; margin-left: 10px; font-size: 16px; font-weight: 600; color: #fff; background: var(--blue); border: none; border-radius: 14px; -webkit-appearance: none; }
+    #ask-send[disabled] { opacity: 0.4; }
+    #ask-phrases { padding: 14px 0 6px; }
+    .ask-phrase { display: inline-block; background: var(--surface); border: none; border-radius: 12px; color: var(--text-1); font-size: 15px; padding: 11px 15px; margin: 0 10px 10px 0; cursor: pointer; -webkit-appearance: none; -webkit-tap-highlight-color: transparent; }
+    #ask-phrases.ask-busy { opacity: 0.4; }
+    .ask-turn  { background: var(--surface); border-radius: 16px; padding: 16px 18px; margin-top: 12px; }
+    .ask-q     { font-size: 14px; color: var(--text-2); margin-bottom: 8px; word-wrap: break-word; }
+    .ask-a     { font-size: 18px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; -webkit-user-select: text; user-select: text; }
+    .ask-a--wait  { color: var(--text-2); }
+    .ask-a--error { color: var(--red); }
+    .ask-play  { background: none; border: none; color: var(--blue); font-size: 14px; font-weight: 600; padding: 12px 12px 0 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
     /* ── Alerts overlay ── */
     #alerts-overlay {
       display: none;
@@ -380,6 +405,7 @@
       <div class="header__row">
         <div class="header__title">Home</div>
         <div style="display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;gap:12px;">
+          <button class="ask-btn" onclick="openAsk()"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l1.6-3.2A8 8 0 1 1 21 12z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg><span class="ask-btn__label">Ask</span></button>
           <button id="bell-btn" style="display:none;"><span>🔔</span><span id="bell-badge"></span></button>
           <button id="refresh-btn" onclick="location.reload()" style="background:none;border:none;color:var(--text-sec);padding:4px 8px;font-size:22px;line-height:1;cursor:pointer;">↻</button>
           <div id="conn-ov" class="conn"><div class="conn__dot"></div><span>Live</span></div>
@@ -407,7 +433,10 @@
           </svg>
           Home
         </button>
-        <div id="conn-rm" class="conn"><div class="conn__dot"></div><span>Live</span></div>
+        <div style="display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;">
+          <button class="ask-btn" onclick="openAsk()"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l1.6-3.2A8 8 0 1 1 21 12z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg><span class="ask-btn__label">Ask</span></button>
+          <div id="conn-rm" class="conn"><div class="conn__dot"></div><span>Live</span></div>
+        </div>
       </div>
       <div id="room-title" class="header__title" style="margin-top:4px;"></div>
     </div>
@@ -416,6 +445,22 @@
 
   <!-- LIGHT DETAIL SHEET (F3) -->
   <div id="light-overlay"><div id="light-panel"></div></div>
+  <!-- ASSISTANT -->
+  <div id="ask-overlay">
+    <div class="ask-inner">
+      <div class="ask-head">
+        <div id="ask-title" class="ask-title"></div>
+        <button id="ask-voice" class="ask-tool" type="button"></button>
+        <button id="ask-close" class="ask-tool" type="button">Close</button>
+      </div>
+      <form id="ask-form" action="#">
+        <input id="ask-input" type="text" placeholder="Type, or tap the keyboard's microphone" autocomplete="off">
+        <button id="ask-send" type="submit">Send</button>
+      </form>
+      <div id="ask-phrases"></div>
+      <div id="ask-log"></div>
+    </div>
+  </div>
   <!-- ALERTS OVERLAY (F4) -->
   <div id="alerts-overlay">
     <div id="alerts-panel">
@@ -1372,6 +1417,7 @@ function dismissAlert(alertId) {
 
 function render() {
   renderGlance();
+  renderAskButtons();
   // Single-room panels (e.g. a kitchen iPad) skip the room picker and show the room directly.
   var single = !!(CFG.rooms && CFG.rooms.length === 1);
   var favH = document.getElementById('fav-heading');
@@ -1436,11 +1482,241 @@ function openRoom(roomId) {
 // ─── IDLE RETURN ─────────────────────────────────────────────────────────────
 function resetIdle() {
   if (S.idleTimer) clearTimeout(S.idleTimer);
+  touchAsk();
   if (!CFG.idleReturnSec) return;   // 0 = never auto-return; stay in the selected room
   S.idleTimer = setTimeout(function() {
+    if (ASK.pending) { resetIdle(); return; }
+    if (ASK.open) closeAsk();
     if (S.currentRoom) history.back();
   }, CFG.idleReturnSec * 1000);
 }
+
+// ─── ASSISTANT ───────────────────────────────────────────────────────────────
+// Text in (iOS keyboard dictation counts: iOS 10 Safari has no microphone API), HA Assist agent,
+// text + speech out. The agent comes from the panel's options, or ?assist=conversation.<id>.
+var ASK_PHRASES = ['Which lights are on?', 'What is the temperature in each room?'];
+var ASK_CLOSE_MS = 180000;    // untouched this long: close and forget, it is a shared screen
+var ASK_TIMEOUT_MS = 120000;
+var ASK_VOICE_KEY = 'lazarus_ask_muted';
+var ASK = { open: false, turns: [], pending: null, convId: null, timer: null, tick: null, muted: false, ctx: null, src: null, playSeq: 0 };
+
+try { ASK.muted = window.localStorage.getItem(ASK_VOICE_KEY) === '1'; } catch (e) { /* storage blocked */ }
+
+function urlParam(name) {
+  var m = new RegExp('[?&]' + name + '=([^&#]*)').exec(window.location.search);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function askConfig() {
+  var wp = panelSensorObj();
+  var a = (wp && wp.attributes && wp.attributes.assist) || {};
+  var agent = urlParam('assist') || a.agent || '';
+  if (agent.indexOf('conversation.') !== 0 || !S.states[agent]) return null;
+  var tts = a.tts || (S.states['tts.piper'] ? 'tts.piper' : '');
+  return {
+    agent: agent,
+    name: S.states[agent].attributes.friendly_name || 'Assist',
+    tts: tts,
+    phrases: (a.phrases && a.phrases.length) ? a.phrases : ASK_PHRASES
+  };
+}
+
+function renderAskButtons() {
+  var c = askConfig();
+  var btns = document.querySelectorAll('.ask-btn');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].className = 'ask-btn' + (c ? ' ask-btn--show' : '');
+    if (c) btns[i].querySelector('.ask-btn__label').textContent = 'Ask ' + c.name;
+  }
+}
+
+function touchAsk() {
+  if (ASK.timer) clearTimeout(ASK.timer);
+  ASK.timer = null;
+  if (!ASK.open) return;
+  ASK.timer = setTimeout(function() {
+    if (ASK.pending) { touchAsk(); return; }
+    closeAsk();
+    ASK.turns = [];
+    ASK.convId = null;
+  }, ASK_CLOSE_MS);
+}
+
+function openAsk() {
+  var c = askConfig();
+  if (!c) return;
+  unlockAudio();
+  ASK.open = true;
+  document.getElementById('ask-title').textContent = c.name;
+  var h = '';
+  for (var i = 0; i < c.phrases.length; i++) {
+    h += '<button type="button" class="ask-phrase" data-phrase="' + esc(c.phrases[i]) + '">' + esc(c.phrases[i]) + '</button>';
+  }
+  document.getElementById('ask-phrases').innerHTML = h;
+  document.getElementById('ask-overlay').className = 'overlay--show';
+  renderAsk();
+  resetIdle();
+}
+
+function closeAsk() {
+  ASK.open = false;
+  stopSpeech();
+  document.getElementById('ask-input').blur();
+  document.getElementById('ask-overlay').className = '';
+  resetIdle();
+}
+
+// Agents answer in light markdown
+function askPlain(text) {
+  return String(text).replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]*)`/g, '$1')
+    .replace(/^#+\s*/gm, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+}
+function askHTML(text) {
+  return esc(String(text).replace(/`([^`]*)`/g, '$1').replace(/^#+\s*/gm, '').replace(/^\s*[-*]\s+/gm, '• '))
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+}
+
+function renderAsk() {
+  var c = askConfig();
+  var busy = !!ASK.pending;
+  var voice = document.getElementById('ask-voice');
+  voice.style.display = c && c.tts ? '' : 'none';
+  voice.textContent = ASK.muted ? 'Voice off' : 'Voice on';
+  document.getElementById('ask-send').disabled = busy;
+  document.getElementById('ask-phrases').className = busy ? 'ask-busy' : '';
+  var h = '';
+  for (var i = ASK.turns.length - 1; i >= 0; i--) {   // newest first, next to the input
+    var t = ASK.turns[i];
+    h += '<div class="ask-turn"><div class="ask-q">' + esc(t.q) + '</div>';
+    if (t.wait) {
+      h += '<div class="ask-a ask-a--wait">Thinking… ' + Math.round((Date.now() - t.at) / 1000) + ' s</div>';
+    } else {
+      h += '<div class="ask-a' + (t.error ? ' ask-a--error' : '') + '">' + askHTML(t.a) + '</div>';
+      if (!t.error && c && c.tts) h += '<button type="button" class="ask-play" data-turn="' + i + '">▶ Play</button>';
+    }
+    h += '</div>';
+  }
+  document.getElementById('ask-log').innerHTML = h;
+}
+
+function askRequest(c, text) {
+  if (CFG.useMock) return Promise.resolve({ response: { speech: { plain: { speech: 'This is a **demo** reply.' } } } });
+  var body = { text: text, agent_id: c.agent };
+  if (ASK.convId) body.conversation_id = ASK.convId;
+  return haFetch('/api/conversation/process', 'POST', body);
+}
+
+function sendAsk(text) {
+  var c = askConfig();
+  text = text.replace(/^\s+|\s+$/g, '');
+  if (!c || !text || ASK.pending) return;
+  unlockAudio();   // still inside the tap
+  stopSpeech();
+  var turn = { q: text, a: '', wait: true, error: false, at: Date.now() };
+  ASK.turns.push(turn);
+  if (ASK.turns.length > 20) ASK.turns.shift();
+  ASK.pending = turn;
+  ASK.tick = setInterval(renderAsk, 1000);
+  function finish(answer, isError) {
+    if (ASK.pending !== turn) return false;   // already given up on
+    ASK.pending = null;
+    clearInterval(ASK.tick);
+    clearTimeout(limit);
+    turn.wait = false;
+    turn.a = answer;
+    turn.error = !!isError;
+    renderAsk();
+    resetIdle();
+    return true;
+  }
+  // Never offer an automatic retry: the request may have been carried out even if the answer was lost
+  var limit = setTimeout(function() {
+    finish('No answer after ' + (ASK_TIMEOUT_MS / 1000) + ' seconds. Your request may still have been carried out.', true);
+  }, ASK_TIMEOUT_MS);
+  askRequest(c, text).then(function(res) {
+    var sp = res && res.response && res.response.speech;
+    var answer = (sp && sp.plain && sp.plain.speech) || 'Done.';
+    if (res && res.conversation_id) ASK.convId = res.conversation_id;
+    if (!finish(answer, false)) return;
+    if (ASK.open && !ASK.muted) speak(turn);
+    poll();   // show what the agent just changed
+  }).catch(function(err) {
+    if (err && err.needLogin) { finish('Please sign in and ask again.', true); closeAsk(); return; }
+    finish('The connection failed before an answer came. Your request may still have been carried out.', true);
+  });
+  renderAsk();
+  resetIdle();
+}
+
+// Speech goes through Web Audio: iOS only lets it start from a tap, but once unlocked it can play
+// later, and unlike <audio> on old Safari it does not need HA to support range requests.
+function unlockAudio() {
+  // eslint-disable-next-line compat/compat -- iOS 10 has the prefixed one
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    if (!ASK.ctx) ASK.ctx = new AC();
+    if (ASK.ctx.state !== 'running' && ASK.ctx.resume) ASK.ctx.resume();
+    var s = ASK.ctx.createBufferSource();
+    s.buffer = ASK.ctx.createBuffer(1, 1, 22050);
+    s.connect(ASK.ctx.destination);
+    s.start(0);
+  } catch (e) { ASK.ctx = null; }
+}
+
+function stopSpeech() {
+  ASK.playSeq++;
+  if (ASK.src) { try { ASK.src.stop(0); } catch (e) { /* already ended */ } ASK.src = null; }
+}
+
+function speak(turn) {
+  var c = askConfig();
+  if (!c || !c.tts || !ASK.ctx || CFG.useMock) return;
+  stopSpeech();
+  var seq = ASK.playSeq;
+  haFetch('/api/tts_get_url', 'POST', {
+    engine_id: c.tts, message: askPlain(turn.a), options: { preferred_format: 'mp3' }
+  }).then(function(r) {
+    return fetch(haUrl(r.path));
+  }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.arrayBuffer();
+  }).then(function(data) {
+    ASK.ctx.decodeAudioData(data, function(buf) {
+      if (seq !== ASK.playSeq) return;   // closed, muted or replaced meanwhile
+      ASK.src = ASK.ctx.createBufferSource();
+      ASK.src.buffer = buf;
+      ASK.src.connect(ASK.ctx.destination);
+      ASK.src.start(0);
+    }, function() { /* undecodable: the text is on screen */ });
+  }).catch(function() { /* speech is optional: the text is on screen */ });
+}
+
+document.getElementById('ask-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  if (ASK.pending) return;   // keep what was typed
+  var input = document.getElementById('ask-input');
+  var text = input.value;
+  input.value = '';
+  input.blur();
+  sendAsk(text);
+});
+document.getElementById('ask-input').addEventListener('input', resetIdle);
+document.getElementById('ask-close').addEventListener('click', closeAsk);
+document.getElementById('ask-voice').addEventListener('click', function() {
+  ASK.muted = !ASK.muted;
+  try { window.localStorage.setItem(ASK_VOICE_KEY, ASK.muted ? '1' : '0'); } catch (e) { /* storage blocked */ }
+  if (ASK.muted) stopSpeech(); else unlockAudio();
+  renderAsk();
+});
+document.getElementById('ask-phrases').addEventListener('click', function(e) {
+  var p = e.target.getAttribute && e.target.getAttribute('data-phrase');
+  if (p) sendAsk(p);
+});
+document.getElementById('ask-log').addEventListener('click', function(e) {
+  var i = e.target.getAttribute && e.target.getAttribute('data-turn');
+  if (i !== null && ASK.turns[i]) { unlockAudio(); speak(ASK.turns[i]); }
+});
 
 // ─── TOGGLE ──────────────────────────────────────────────────────────────────
 function tap(entityId) {

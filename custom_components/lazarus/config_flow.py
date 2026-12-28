@@ -17,9 +17,14 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
 )
 
 from .const import (
+    CONF_ASSIST_AGENT,
+    CONF_ASSIST_PHRASES,
+    CONF_ASSIST_TTS,
     CONF_DOMAINS,
     CONF_ENTITIES,
     CONF_FAVORITES,
@@ -58,12 +63,14 @@ class LazarusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class LazarusOptionsFlow(config_entries.OptionsFlow):
-    """Step 1: pick categories + mode. Step 2: include/exclude list + favourites."""
+    """Step 1: categories + mode. Step 2: include/exclude list + favourites. Step 3: assistant."""
 
     def __init__(self) -> None:
         self._domains: list[str] = []
         self._mode: str = "exclude"
         self._idle: int = DEFAULT_IDLE_RETURN
+        self._entities: list[str] = []
+        self._favorites: list[str] = []
 
     def _panel_url(self) -> str:
         """The URL to open this panel on its iPad (…/lazarus/panel.html?panel=<slug>)."""
@@ -124,16 +131,9 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
     async def async_step_entities(self, user_input=None):
         opts = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(
-                title="",
-                data={
-                    CONF_DOMAINS: self._domains,
-                    CONF_MODE: self._mode,
-                    CONF_IDLE_RETURN: self._idle,
-                    CONF_ENTITIES: user_input.get(CONF_ENTITIES, []),
-                    CONF_FAVORITES: user_input.get(CONF_FAVORITES, []),
-                },
-            )
+            self._entities = user_input.get(CONF_ENTITIES, [])
+            self._favorites = user_input.get(CONF_FAVORITES, [])
+            return await self.async_step_assist()
 
         # Limit the picker to the entities the panel would actually show: selected domains, minus
         # diagnostic/config + hidden (batteries, versions, signal, …). No point excluding what's
@@ -172,3 +172,33 @@ class LazarusOptionsFlow(config_entries.OptionsFlow):
             data_schema=schema,
             description_placeholders={"mode": self._mode, "url": self._panel_url()},
         )
+
+    async def async_step_assist(self, user_input=None):
+        opts = self.config_entry.options
+        if user_input is not None:
+            data = {
+                CONF_DOMAINS: self._domains,
+                CONF_MODE: self._mode,
+                CONF_IDLE_RETURN: self._idle,
+                CONF_ENTITIES: self._entities,
+                CONF_FAVORITES: self._favorites,
+            }
+            for key in (CONF_ASSIST_AGENT, CONF_ASSIST_TTS, CONF_ASSIST_PHRASES):
+                if user_input.get(key):
+                    data[key] = user_input[key]
+            return self.async_create_entry(title="", data=data)
+
+        # suggested_value rather than default, so a chosen agent or voice can be cleared again
+        def optional(key):
+            return vol.Optional(key, description={"suggested_value": opts.get(key)})
+
+        schema = vol.Schema(
+            {
+                optional(CONF_ASSIST_AGENT): EntitySelector(
+                    EntitySelectorConfig(domain="conversation")
+                ),
+                optional(CONF_ASSIST_TTS): EntitySelector(EntitySelectorConfig(domain="tts")),
+                optional(CONF_ASSIST_PHRASES): TextSelector(TextSelectorConfig(multiple=True)),
+            }
+        )
+        return self.async_show_form(step_id="assist", data_schema=schema)

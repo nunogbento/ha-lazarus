@@ -12,6 +12,9 @@ from homeassistant.helpers import (
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    CONF_ASSIST_AGENT,
+    CONF_ASSIST_PHRASES,
+    CONF_ASSIST_TTS,
     CONF_DOMAINS,
     CONF_ENTITIES,
     CONF_FAVORITES,
@@ -135,3 +138,9 @@ class LazarusSensor(SensorEntity):
             "filter_mode": mode,
             "domains": domains,
         }
+        if agent := opts.get(CONF_ASSIST_AGENT):
+            self._attr_extra_state_attributes["assist"] = {
+                "agent": agent,
+                "tts": opts.get(CONF_ASSIST_TTS),
+                "phrases": list(opts.get(CONF_ASSIST_PHRASES, [])),
+            }

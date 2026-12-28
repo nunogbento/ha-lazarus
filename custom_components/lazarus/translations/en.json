@@ -31,6 +31,20 @@
           "entities": "Entities to include/exclude",
           "favorites": "Favourites"
         }
+      },
+      "assist": {
+        "title": "Assistant",
+        "description": "Optional. Adds an \"Ask\" button that sends typed or dictated questions to a Home Assistant conversation agent. Anyone who can touch the panel can use it, so check which entities are exposed to Assist.",
+        "data": {
+          "assist_agent": "Conversation agent",
+          "assist_tts": "Voice for spoken replies",
+          "assist_phrases": "One-tap questions"
+        },
+        "data_description": {
+          "assist_agent": "Leave empty for no Ask button.",
+          "assist_tts": "Leave empty to use Piper if it is installed.",
+          "assist_phrases": "Leave empty for the built-in examples."
+        }
       }
     }
   },
